@@ -11,6 +11,10 @@ import SummaryResponse from '../../../components/features/SummaryResponse';
 import QuizResponse from '../../../components/features/QuizResponse';
 import FlashcardsResponse from '../../../components/features/FlashcardsResponse';
 import ErrorBoundary from '../../../components/common/ErrorBoundary';
+import {
+  citationMarkdownComponents,
+  formatMarkdownCitations,
+} from '../../../components/common/CitationText';
 
 type WorkspaceTab = 'summary' | 'flashcards' | 'quiz' | 'ask' | 'image';
 
@@ -276,7 +280,9 @@ const FeatureWorkspace: React.FC = () => {
       case 'text':
         return (
           <div className="prose prose-sm prose-slate dark:prose-invert max-w-none leading-relaxed">
-            <ReactMarkdown>{message.content}</ReactMarkdown>
+            <ReactMarkdown components={citationMarkdownComponents}>
+              {formatMarkdownCitations(message.content)}
+            </ReactMarkdown>
           </div>
         );
       case 'summary':

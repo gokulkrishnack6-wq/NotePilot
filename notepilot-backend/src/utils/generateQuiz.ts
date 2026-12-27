@@ -8,6 +8,7 @@ export interface QuizQuestion {
   correctAnswer: string;
   answer?: string;
   explanation: string;
+  sourcePage?: string;
   difficulty: 'easy' | 'medium' | 'hard';
 }
 
@@ -57,6 +58,7 @@ ${cleanAndTruncateText(content, 12000)}
 Requirements:
 - For multiple-choice questions, provide exactly 4 options. For true/false, provide two options: "True" and "False".
 - For every question, include a clear and concise explanation for why the correct answer is right.
+- Whenever the source contains page markers like "--- Page X ---", set "sourcePage" to that page (e.g., "Page 2") and include "[Page X]" in the "explanation".
 - Generate questions ONLY from the Source PDF content above. Never use the short user instruction itself as the quiz topic unless it references the source material.
 `.trim();
 
@@ -72,6 +74,7 @@ Requirements:
             options: { type: "ARRAY" as any, items: { type: "STRING" as any } },
             correctAnswer: { type: "STRING" as any },
             explanation: { type: "STRING" as any },
+            sourcePage: { type: "STRING" as any },
             difficulty: { type: "STRING" as any, enum: ["easy", "medium", "hard"] },
           },
           required: ["question", "options", "correctAnswer", "explanation", "difficulty"],
@@ -138,6 +141,7 @@ Requirements:
           correctAnswer: answerText,
           answer: answerText,
           explanation: String(q.explanation ?? ''),
+          ...(q.sourcePage ? { sourcePage: String(q.sourcePage).trim() } : {}),
           difficulty: (['easy', 'medium', 'hard'].includes(q.difficulty)
             ? q.difficulty
             : options.length > 0

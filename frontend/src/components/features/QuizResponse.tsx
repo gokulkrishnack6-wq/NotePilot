@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { QuizData } from '../../types';
+import { CitationText, PageCitationBadge } from '../common/CitationText';
 
 interface NormalizedQuestion {
   question: string;
   options: string[];
   answer: string;
   explanation?: string;
+  sourcePage?: string;
 }
 
 interface QuizResponseProps {
@@ -43,6 +45,7 @@ const normalizeQuestions = (data: any): NormalizedQuestion[] => {
       options: normalizeOptions(q?.options),
       answer: String(q?.answer ?? q?.correctAnswer ?? q?.correct_answer ?? ''),
       explanation: q?.explanation ? String(q.explanation) : undefined,
+      sourcePage: q?.sourcePage ? String(q.sourcePage).trim() : undefined,
     }));
 };
 
@@ -320,13 +323,16 @@ const QuizResponse: React.FC<QuizResponseProps> = ({
 
       {/* Answer Explanation */}
       {isRevealed && (
-        <div className="p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-[#1B1E2B] border border-[#E5E7EB] dark:border-[#2E3347] text-sm">
-          <p className="font-semibold text-[#15803D] dark:text-[#4ADE80]">
-            Correct Answer: {q.answer || 'See explanation below'}
-          </p>
+        <div className="p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-[#1B1E2B] border border-[#E5E7EB] dark:border-[#2E3347] text-sm space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold text-[#15803D] dark:text-[#4ADE80]">
+              Correct Answer: {q.answer || 'See explanation below'}
+            </p>
+            {q.sourcePage && <PageCitationBadge label={q.sourcePage} />}
+          </div>
           {q.explanation && (
-            <p className="text-[#475569] dark:text-[#CBD5E1] mt-1 text-xs leading-relaxed">
-              {q.explanation}
+            <p className="text-[#475569] dark:text-[#CBD5E1] text-xs leading-relaxed">
+              <CitationText text={q.explanation} />
             </p>
           )}
         </div>

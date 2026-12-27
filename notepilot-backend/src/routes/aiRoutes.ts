@@ -218,7 +218,8 @@ const handleAiChat = async (req: AuthRequest, res: Response) => {
       ? [
           'You are NotePilot, a helpful AI study tutor.',
           `Answer the student's question accurately, clearly, and concisely in Markdown based strictly on the provided source document${docTitle ? ` ("${docTitle}")` : ''}.`,
-          'If the answer is not in the document, say so briefly and help if appropriate.',
+          'When the source document includes page markers like "--- Page 1 ---", cite the exact source page(s) inline as [Page X] after facts you reference (e.g., "Photosynthesis converts light energy into chemical energy [Page 3].").',
+          'If a question is not covered in the document, state that clearly instead of guessing.',
           'Do not repeat or dump the entire source document. No filler intro or outro.',
           '\n--- SOURCE DOCUMENT CONTEXT ---\n' + pdfContext + '\n--- END SOURCE DOCUMENT CONTEXT ---',
         ].join(' ')

@@ -2,6 +2,10 @@ import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import type { SummaryData } from '../../types';
 import toast from 'react-hot-toast';
+import {
+  citationMarkdownComponents,
+  formatMarkdownCitations,
+} from '../common/CitationText';
 
 interface Props {
   data: SummaryData;
@@ -101,7 +105,9 @@ const SummaryResponse: React.FC<Props> = ({ data, title = 'NotePilot Summary' })
           Overview
         </h4>
         <div className="prose prose-sm prose-slate dark:prose-invert max-w-none text-sm leading-relaxed text-[#374151] dark:text-[#D1D5DB]">
-          <ReactMarkdown>{safeSummary}</ReactMarkdown>
+          <ReactMarkdown components={citationMarkdownComponents}>
+            {formatMarkdownCitations(safeSummary)}
+          </ReactMarkdown>
         </div>
       </div>
 
@@ -116,7 +122,9 @@ const SummaryResponse: React.FC<Props> = ({ data, title = 'NotePilot Summary' })
               <li key={index} className="flex items-start gap-2.5 text-sm text-[#111827] dark:text-[#F3F4F6]">
                 <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[#4F46E5] dark:bg-[#818CF8] flex-shrink-0" />
                 <div className="prose prose-sm prose-slate dark:prose-invert max-w-none">
-                  <ReactMarkdown>{point}</ReactMarkdown>
+                  <ReactMarkdown components={citationMarkdownComponents}>
+                    {formatMarkdownCitations(point)}
+                  </ReactMarkdown>
                 </div>
               </li>
             ))}

@@ -155,7 +155,7 @@ ${cleanedInstructions}
 
 Return a JSON object with:
 - "summary": A concise, student-friendly Overview (2–4 sentences, plain text or clean markdown).
-- "keyPoints": An array of 5–8 concise key points/concepts directly from the text.
+- "keyPoints": An array of 5–8 concise key points/concepts directly from the text. Whenever the source contains page markers like "--- Page X ---", append the exact page citation as "[Page X]" at the end of each key point where that fact appears.
 - "importantTerms": An array of objects {"term": "...", "definition": "..."} for key terms found in the text (empty array if none).
 
 Source PDF content:
