@@ -589,16 +589,6 @@ const DashboardPage: React.FC = () => {
                       >
                         Take Quiz
                       </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openWorkspace(doc.id, 'ask');
-                        }}
-                        className="px-3 py-1.5 rounded-full text-xs font-medium bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#374151] text-[#374151] dark:text-[#D1D5DB] hover:border-[#6366F1] hover:text-[#4F46E5] dark:hover:text-[#A5B4FC] transition-colors"
-                      >
-                        Chat with PDF
-                      </button>
                     </div>
                   </div>
 
@@ -663,7 +653,6 @@ const DashboardPage: React.FC = () => {
                         { key: 'summary', label: 'Summary' },
                         { key: 'flashcards', label: 'Flashcards' },
                         { key: 'quiz', label: 'Quiz' },
-                        { key: 'ask', label: 'Chat' },
                       ] as const
                     ).map((pill) => (
                       <button
