@@ -12,7 +12,6 @@ import LoginPage from './pages/Auth/LoginPage';
 import RegisterPage from './pages/Auth/RegisterPage';
 import DashboardPage from './pages/Auth/Dashboard/DashboardPage';
 import FeatureWorkspace from './pages/Auth/Dashboard/FeatureWorkspace';
-import StudyToolPlaceholder from './pages/Auth/Dashboard/StudyToolPlaceholder';
 
 function App() {
   return (
@@ -39,7 +38,10 @@ function App() {
                 <Route path="/feature/:featureId" element={<FeatureWorkspace />} />
                 <Route path="/workspace" element={<FeatureWorkspace />} />
                 <Route path="/workspace/:docId" element={<FeatureWorkspace />} />
-                <Route path="/tools/:toolId" element={<StudyToolPlaceholder />} />
+                <Route path="/tools/notebook" element={<Navigate to="/dashboard" replace />} />
+                <Route path="/tools/schedule" element={<Navigate to="/dashboard" replace />} />
+                <Route path="/tools/analytics" element={<Navigate to="/dashboard" replace />} />
+                <Route path="/tools/*" element={<Navigate to="/dashboard" replace />} />
                 <Route path="*" element={<Navigate to="/dashboard" />} />
               </Route>
             </Route>

@@ -228,45 +228,6 @@ const AppLayout: React.FC = () => {
     },
   ];
 
-  const toolLinks = [
-    {
-      label: 'Notebook & Excerpts',
-      to: '/tools/notebook',
-      active: location.pathname === '/tools/notebook',
-      icon: (
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-        />
-      ),
-    },
-    {
-      label: 'Revision Schedule',
-      to: '/tools/schedule',
-      active: location.pathname === '/tools/schedule',
-      icon: (
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"
-        />
-      ),
-    },
-    {
-      label: 'Analytics',
-      to: '/tools/analytics',
-      active: location.pathname === '/tools/analytics',
-      icon: (
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M9 19v-6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2zm0 0V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v10m-6 0a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2m0 0V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z"
-        />
-      ),
-    },
-  ];
-
   const renderSidebarContent = () => (
     <div className="flex flex-col h-full">
       {/* Brand Header */}
@@ -347,46 +308,6 @@ const AppLayout: React.FC = () => {
                     {item.badge}
                   </span>
                 ) : null}
-              </Link>
-            ))}
-          </nav>
-        </div>
-
-        {/* STUDY TOOLS */}
-        <div>
-          <div className="px-2.5 mb-2 text-[11px] font-semibold tracking-wider uppercase text-[#9CA3AF] dark:text-[#6B7280]">
-            Study Tools
-          </div>
-          <nav className="space-y-0.5">
-            {toolLinks.map((item) => (
-              <Link
-                key={item.label}
-                to={item.to}
-                className={`group flex items-center justify-between px-2.5 py-2 rounded-xl text-[13.5px] transition-all no-underline ${
-                  item.active
-                    ? 'bg-[#EEF2FF] dark:bg-[#312E81]/40 text-[#4F46E5] dark:text-[#A5B4FC] font-semibold border border-[#E0E7FF] dark:border-[#4338CA]/50'
-                    : 'text-[#4B5563] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#1F2937] hover:text-[#111827] dark:hover:text-white font-medium border border-transparent'
-                }`}
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <svg
-                    className={`w-4 h-4 flex-shrink-0 ${
-                      item.active
-                        ? 'text-[#4F46E5] dark:text-[#A5B4FC]'
-                        : 'text-[#9CA3AF] group-hover:text-[#6B7280] dark:group-hover:text-[#D1D5DB]'
-                    }`}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={1.9}
-                    viewBox="0 0 24 24"
-                  >
-                    {item.icon}
-                  </svg>
-                  <span className="truncate">{item.label}</span>
-                </span>
-                {item.active && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] dark:bg-[#818CF8] shadow-[0_0_8px_rgba(79,70,229,0.75)] flex-shrink-0" />
-                )}
               </Link>
             ))}
           </nav>
