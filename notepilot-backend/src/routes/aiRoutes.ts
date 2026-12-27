@@ -31,7 +31,7 @@ router.post('/ask', async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: "The 'question' field is required and must be a string." });
     }
 
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-pro' });
+    const model = genAI.getGenerativeModel({ model: 'gemini-3.8-flash' });
     const result = await model.generateContent(question);
 
     res.json({ success: true, data: result.response.text() });
@@ -68,7 +68,7 @@ router.post('/summary', async (req: AuthRequest, res: Response) => {
         type: 'summary',
         input: { text, type },
         output: { text: result.summary },
-        metadata: { model: 'gemini-2.5-pro' },
+        metadata: { model: 'gemini-3.8-flash' },
         tags: [],
         is_bookmarked: false
       })
@@ -116,7 +116,7 @@ router.post('/quiz', async (req: AuthRequest, res: Response) => {
         type: 'quiz',
         input: { text: content, numberOfQuestions, difficulty, questionType },
         output: { quiz: { questions } },
-        metadata: { model: 'gemini-2.5-pro' },
+        metadata: { model: 'gemini-3.8-flash' },
         tags: [],
         is_bookmarked: false
       })
@@ -163,7 +163,7 @@ router.post('/flashcards', async (req: AuthRequest, res: Response) => {
         type: 'flashcard',
         input: { text: content, type },
         output: { flashcards },
-        metadata: { model: 'gemini-2.5-pro' },
+        metadata: { model: 'gemini-3.8-flash' },
         tags: [],
         is_bookmarked: false
       })
@@ -236,7 +236,7 @@ router.post('/image', async (req: AuthRequest, res: Response) => {
         type: 'image',
         input: { imagePrompt: prompt },
         output: { imageUrl: result.imageUrl },
-        metadata: { model: 'gemini-2.5-pro' },
+        metadata: { model: 'gemini-3.8-flash' },
         tags: [],
         is_bookmarked: false
       })

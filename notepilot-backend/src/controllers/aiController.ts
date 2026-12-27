@@ -23,7 +23,7 @@
 //     }
 
 //     // ✅ Updated model version
-//     const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash-002" });
+//     const model = genAI.getGenerativeModel({ model: "gemini-3.8-flash" });
 //     const result = await model.generateContent(question);
 
 //     res.json({ answer: result.response.text() });
@@ -50,7 +50,7 @@
 //       type: 'summary',
 //       input: { text },
 //       output: { text: result.summary },
-//       metadata: { model: 'gemini-1.5-flash' }
+//       metadata: { model: 'gemini-3.8-flash' }
 //     });
 //     await chat.save();
 
@@ -85,7 +85,7 @@
 //       type: 'quiz',
 //       input: { text: content },
 //       output: { quiz: { questions } },
-//       metadata: { model: 'gemini-1.5-flash' }
+//       metadata: { model: 'gemini-3.8-flash' }
 //     });
 //     await chat.save();
 
@@ -117,7 +117,7 @@
 //       type: 'flashcard',
 //       input: { text: content },
 //       output: { flashcards },
-//       metadata: { model: 'gemini-1.5-flash' }
+//       metadata: { model: 'gemini-3.8-flash' }
 //     });
 //     await chat.save();
 

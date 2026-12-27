@@ -56,7 +56,7 @@ export const generateFlashcards = async (
     };
     
     const modelParams: ModelParams = {
-      model: "gemini-2.5-pro", // Use a modern, capable model
+      model: "gemini-3.8-flash", // Use a modern, capable model
         systemInstruction,
         generationConfig,
     };
