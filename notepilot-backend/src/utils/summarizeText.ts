@@ -1,5 +1,5 @@
-import genAI from '../config/gemini'; // Assuming your Gemini config is here
-import { GenerationConfig, ModelParams, Part } from '@google/generative-ai';
+import { generateContentWithFallback } from './geminiClient';
+import { GenerationConfig, Part } from '@google/generative-ai';
 
 // Interface for summary generation options
 export interface SummaryOptions {
@@ -74,16 +74,13 @@ export const summarizeText = async (
       },
     };
 
-    const modelParams: ModelParams = {
-      model: "gemini-3.8-flash",
-      systemInstruction,
-      generationConfig,
-    };
-
-    const model = genAI.getGenerativeModel(modelParams);
-
-    // 4. Call the API.
-    const result = await model.generateContent(prompt);
+    // 4. Call the API with retry and model fallback.
+    const { result } = await generateContentWithFallback(prompt, {
+      modelParams: {
+        systemInstruction,
+        generationConfig,
+      },
+    });
     const responseText = result.response.text();
 
     if (!responseText) {

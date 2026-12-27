@@ -1,5 +1,5 @@
-import genAI from '../config/gemini'; // Assuming your Gemini config is here
-import { GenerationConfig, ModelParams, Part } from '@google/generative-ai';
+import { generateContentWithFallback } from './geminiClient';
+import { GenerationConfig, Part } from '@google/generative-ai';
 
 // The Flashcard interface remains the same
 export interface Flashcard {
@@ -55,16 +55,13 @@ export const generateFlashcards = async (
       },
     };
     
-    const modelParams: ModelParams = {
-      model: "gemini-3.8-flash", // Use a modern, capable model
+    // 4. Call the API with retry and model fallback.
+    const { result } = await generateContentWithFallback(prompt, {
+      modelParams: {
         systemInstruction,
         generationConfig,
-    };
-
-    const model = genAI.getGenerativeModel(modelParams);
-
-    // 4. Call the API and get the response.
-    const result = await model.generateContent(prompt);
+      },
+    });
     const responseText = result.response.text();
 
     if (!responseText) {

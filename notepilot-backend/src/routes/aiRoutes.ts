@@ -1,7 +1,7 @@
 import { Router, Response } from 'express';
 import { AuthRequest, authenticateToken } from '../middlewares/authMiddleware';
 import { simpleRateLimiter } from '../middlewares/rateLimiter';
-import genAI from '../config/gemini';
+import { generateContentWithFallback } from '../utils/geminiClient';
 import { supabase } from '../config/db';
 import { DEFAULT_USER_SUBSCRIPTION } from '../models/User';
 
@@ -31,8 +31,7 @@ router.post('/ask', async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: "The 'question' field is required and must be a string." });
     }
 
-    const model = genAI.getGenerativeModel({ model: 'gemini-3.8-flash' });
-    const result = await model.generateContent(question);
+    const { result } = await generateContentWithFallback(question);
 
     res.json({ success: true, data: result.response.text() });
   } catch (error) {
