@@ -6,11 +6,10 @@ import { useTheme } from '../../context/ThemeContext';
 import BrandLogo from '../common/BrandLogo';
 import {
   formatFileSize,
-  getDocumentById,
   getTotalStorageBytes,
-  loadDocuments,
   type StudyDocument,
 } from '../../utils/documentStore';
+import { fetchDocuments } from '../../api';
 
 const ONE_GB = 1024 * 1024 * 1024;
 
@@ -27,13 +26,30 @@ const AppLayout: React.FC = () => {
   const [globalSearch, setGlobalSearch] = useState(searchParams.get('q') || '');
 
   const userId = auth?.user?.id;
-  const [docs, setDocs] = useState<StudyDocument[]>(() => loadDocuments(userId));
+  const [docs, setDocs] = useState<StudyDocument[]>([]);
 
   useEffect(() => {
-    const refresh = () => setDocs(loadDocuments(userId));
+    let active = true;
+    const refresh = async () => {
+      if (!userId) {
+        if (active) setDocs([]);
+        return;
+      }
+      try {
+        const { data } = await fetchDocuments();
+        if (active && Array.isArray(data?.data?.documents)) {
+          setDocs(data.data.documents);
+        }
+      } catch (err) {
+        console.warn('Could not sync documents for sidebar:', err);
+      }
+    };
     refresh();
     window.addEventListener('notepilot:docs-updated', refresh);
-    return () => window.removeEventListener('notepilot:docs-updated', refresh);
+    return () => {
+      active = false;
+      window.removeEventListener('notepilot:docs-updated', refresh);
+    };
   }, [userId]);
 
   useEffect(() => {
@@ -119,7 +135,7 @@ const AppLayout: React.FC = () => {
     }
     if (location.pathname.startsWith('/workspace/')) {
       const docId = location.pathname.split('/workspace/')[1]?.split('?')[0];
-      const doc = docId ? getDocumentById(docId, userId) : undefined;
+      const doc = docId ? docs.find((d) => d.id === docId) : undefined;
       return { section: 'Workspace', page: doc?.title || 'Study Session' };
     }
     if (location.pathname.startsWith('/feature/')) {

@@ -3,15 +3,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { AuthContext } from '../../../context/AuthContext';
 import {
-  addDocument,
-  deleteDocumentById,
   extractTextFromFile,
-  formatFileSize,
   formatRelativeTime,
   getWordCount,
-  loadDocuments,
   type StudyDocument,
 } from '../../../utils/documentStore';
+import { createDocument, deleteDocumentApi, fetchDocuments } from '../../../api';
 
 type FilterTab = 'all' | 'pdfs' | 'notes' | 'summaries' | 'flashcards' | 'quizzes';
 type SortOption = 'recent' | 'name' | 'largest';
@@ -25,7 +22,8 @@ const DashboardPage: React.FC = () => {
   const userId = auth?.user?.id;
   const firstName = auth?.user?.profile?.firstName || auth?.user?.username || 'Student';
 
-  const [documents, setDocuments] = useState<StudyDocument[]>(() => loadDocuments(userId));
+  const [documents, setDocuments] = useState<StudyDocument[]>([]);
+  const [isLoadingDocs, setIsLoadingDocs] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || '');
   const [activeFilter, setActiveFilter] = useState<FilterTab>('all');
   const [sortBy, setSortBy] = useState<SortOption>('recent');
@@ -39,7 +37,32 @@ const DashboardPage: React.FC = () => {
   const [pasteText, setPasteText] = useState('');
 
   useEffect(() => {
-    setDocuments(loadDocuments(userId));
+    let active = true;
+    const loadFromCloud = async () => {
+      if (!userId) {
+        if (active) {
+          setDocuments([]);
+          setIsLoadingDocs(false);
+        }
+        return;
+      }
+      setIsLoadingDocs(true);
+      try {
+        const { data } = await fetchDocuments();
+        if (active && Array.isArray(data?.data?.documents)) {
+          setDocuments(data.data.documents);
+        }
+      } catch (err: any) {
+        console.error('Failed to load cloud documents:', err);
+        toast.error(err?.response?.data?.error || 'Failed to load your documents.');
+      } finally {
+        if (active) setIsLoadingDocs(false);
+      }
+    };
+    loadFromCloud();
+    return () => {
+      active = false;
+    };
   }, [userId]);
 
   useEffect(() => {
@@ -113,21 +136,20 @@ const DashboardPage: React.FC = () => {
     try {
       const { text, pageCount } = await extractTextFromFile(file);
       const baseTitle = file.name.replace(/\.(pdf|txt|md)$/i, '').replace(/[-_]+/g, ' ');
-      const newDoc: StudyDocument = {
-        id: `doc-${Date.now()}`,
-        title: baseTitle.charAt(0).toUpperCase() + baseTitle.slice(1),
+      const title = baseTitle.charAt(0).toUpperCase() + baseTitle.slice(1);
+      const { data } = await createDocument({
+        title,
         fileName: file.name,
         fileType: lower.endsWith('.pdf') ? 'pdf' : 'txt',
-        fileSize: formatFileSize(file.size),
         sizeBytes: file.size,
         pageCount,
         content: text,
-        updatedAt: new Date().toISOString(),
         tag: lower.endsWith('.pdf') ? 'PDF' : 'Notes',
-      };
-      const updated = addDocument(newDoc, userId);
-      setDocuments(updated);
-      toast.success(`"${newDoc.title}" added to your library!`);
+      });
+      const savedDoc: StudyDocument = data.data.document;
+      setDocuments((prev) => [savedDoc, ...prev]);
+      window.dispatchEvent(new Event('notepilot:docs-updated'));
+      toast.success(`"${savedDoc.title}" synced to your library!`);
     } catch (err: any) {
       console.error(err);
       toast.error(err?.message || 'Could not process that file. Please try again.');
@@ -137,7 +159,7 @@ const DashboardPage: React.FC = () => {
     }
   };
 
-  const handlePasteSubmit = (e: React.FormEvent) => {
+  const handlePasteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = pasteText.trim();
     if (!cleaned) {
@@ -146,24 +168,27 @@ const DashboardPage: React.FC = () => {
     }
     const title = pasteTitle.trim() || `Study Note ${new Date().toLocaleDateString()}`;
     const bytes = new Blob([cleaned]).size;
-    const newDoc: StudyDocument = {
-      id: `doc-${Date.now()}`,
-      title,
-      fileName: `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32) || 'note'}.txt`,
-      fileType: 'note',
-      fileSize: formatFileSize(bytes),
-      sizeBytes: bytes,
-      pageCount: Math.max(1, Math.ceil(cleaned.length / 2200)),
-      content: cleaned,
-      updatedAt: new Date().toISOString(),
-      tag: 'Note',
-    };
-    const updated = addDocument(newDoc, userId);
-    setDocuments(updated);
-    setPasteTitle('');
-    setPasteText('');
-    setShowPasteModal(false);
-    toast.success(`"${newDoc.title}" saved to your library!`);
+    try {
+      const { data } = await createDocument({
+        title,
+        fileName: `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32) || 'note'}.txt`,
+        fileType: 'note',
+        sizeBytes: bytes,
+        pageCount: Math.max(1, Math.ceil(cleaned.length / 2200)),
+        content: cleaned,
+        tag: 'Note',
+      });
+      const savedDoc: StudyDocument = data.data.document;
+      setDocuments((prev) => [savedDoc, ...prev]);
+      window.dispatchEvent(new Event('notepilot:docs-updated'));
+      setPasteTitle('');
+      setPasteText('');
+      setShowPasteModal(false);
+      toast.success(`"${savedDoc.title}" saved to your library!`);
+    } catch (err: any) {
+      console.error('Failed to save note:', err);
+      toast.error(err?.response?.data?.error || 'Could not save note. Please try again.');
+    }
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -172,11 +197,17 @@ const DashboardPage: React.FC = () => {
     handleFiles(e.dataTransfer.files);
   };
 
-  const handleDelete = (e: React.MouseEvent, id: string, title: string) => {
+  const handleDelete = async (e: React.MouseEvent, id: string, title: string) => {
     e.stopPropagation();
-    const updated = deleteDocumentById(id, userId);
-    setDocuments(updated);
-    toast.success(`Deleted "${title}"`);
+    try {
+      await deleteDocumentApi(id);
+      setDocuments((prev) => prev.filter((d) => d.id !== id));
+      window.dispatchEvent(new Event('notepilot:docs-updated'));
+      toast.success(`Deleted "${title}"`);
+    } catch (err: any) {
+      console.error('Failed to delete document:', err);
+      toast.error(err?.response?.data?.error || 'Could not delete document.');
+    }
   };
 
   const openWorkspace = (
@@ -444,7 +475,22 @@ const DashboardPage: React.FC = () => {
         </div>
 
         {/* Empty State or Documents */}
-        {filteredDocs.length === 0 ? (
+        {isLoadingDocs ? (
+          <div className="space-y-3">
+            {[1, 2].map((n) => (
+              <div
+                key={n}
+                className="p-5 rounded-2xl bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1F2937] animate-pulse flex items-center gap-4"
+              >
+                <div className="w-12 h-12 rounded-xl bg-[#F3F4F6] dark:bg-[#1F2937]" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-48 rounded bg-[#F3F4F6] dark:bg-[#1F2937]" />
+                  <div className="h-3 w-72 rounded bg-[#F3F4F6] dark:bg-[#1F2937]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filteredDocs.length === 0 ? (
           <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1F2937] bg-white dark:bg-[#111827] p-12 text-center np-card space-y-3">
             <div className="w-11 h-11 mx-auto rounded-xl bg-[#EEF2FF] dark:bg-[#312E81]/50 border border-[#E0E7FF] dark:border-[#4338CA]/50 text-[#4F46E5] dark:text-[#A5B4FC] flex items-center justify-center">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">

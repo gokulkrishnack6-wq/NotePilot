@@ -37,6 +37,23 @@ export const generateFlashcards = (
 ) =>
 	apiClient.post<{data: {flashcards: string[]}}>('/ai/flashcards', { content, type, instructions });
 
+// Cloud-synced Documents (Supabase)
+export const fetchDocuments = () =>
+	apiClient.get<{ data: { documents: any[]; totalStorageBytes: number } }>('/documents');
+export const createDocument = (payload: {
+	title: string;
+	fileName: string;
+	fileType: 'pdf' | 'txt' | 'note';
+	sizeBytes: number;
+	pageCount: number;
+	content: string;
+	tag?: string;
+}) => apiClient.post<{ data: { document: any } }>('/documents', payload);
+export const updateDocument = (id: string, payload: { content?: string; title?: string }) =>
+	apiClient.put<{ data: { document: any } }>(`/documents/${id}`, payload);
+export const deleteDocumentApi = (id: string) =>
+	apiClient.delete<{ success: boolean }>(`/documents/${id}`);
+
 // Server-side PDF text extraction fallback
 export const extractPdfText = (file: File) => {
 	const formData = new FormData();

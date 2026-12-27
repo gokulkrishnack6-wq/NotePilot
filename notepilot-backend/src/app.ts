@@ -7,8 +7,8 @@ import path from 'path';
 
 
 import aiRoutes from './routes/aiRoutes';
-
 import authRoutes from './routes/authRoutes';
+import documentRoutes from './routes/documentRoutes';
 
 
 import { errorHandler, notFound } from './middlewares/errorHandler';
@@ -58,6 +58,7 @@ app.get('/health', (req, res) => {
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/documents', documentRoutes);
 
 
 app.get('/api', (req, res) => {

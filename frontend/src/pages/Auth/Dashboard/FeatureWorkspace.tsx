@@ -4,7 +4,7 @@ import ReactMarkdown from 'react-markdown';
 import toast from 'react-hot-toast';
 import type { Message, Difficulty } from '../../../types';
 import * as api from '../../../api';
-import { loadDocuments, saveDocuments, type StudyDocument } from '../../../utils/documentStore';
+import { type StudyDocument } from '../../../utils/documentStore';
 import { AuthContext } from '../../../context/AuthContext';
 
 import SummaryResponse from '../../../components/features/SummaryResponse';
@@ -26,12 +26,10 @@ const FeatureWorkspace: React.FC = () => {
   const auth = useContext(AuthContext);
   const userId = auth?.user?.id;
 
-  const [allDocs, setAllDocs] = useState<StudyDocument[]>(() => loadDocuments(userId));
-  const initialDoc =
-    (docId && allDocs.find((d) => d.id === docId)) || allDocs[0] || undefined;
+  const [allDocs, setAllDocs] = useState<StudyDocument[]>([]);
 
-  const [activeDocId, setActiveDocId] = useState<string>(initialDoc?.id || '');
-  const [sourceText, setSourceText] = useState<string>(initialDoc?.content || '');
+  const [activeDocId, setActiveDocId] = useState<string>('');
+  const [sourceText, setSourceText] = useState<string>('');
   const notesTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   const hasPlaceholderText = sourceText.includes('Text could not be automatically extracted in the browser');
@@ -43,30 +41,22 @@ const FeatureWorkspace: React.FC = () => {
     setTimeout(() => notesTextareaRef.current?.focus(), 0);
   };
 
-  const handleSaveNotes = () => {
+  const handleSaveNotes = async () => {
     const cleaned = sourceText.trim();
     if (!activeDocId) {
       toast.success('Notes ready! Click Generate to use them.');
       return;
     }
-    const updated = allDocs.map((d) =>
-      d.id === activeDocId
-        ? { ...d, content: cleaned, updatedAt: new Date().toISOString() }
-        : d
-    );
-    setAllDocs(updated);
-    saveDocuments(updated, userId);
-    window.dispatchEvent(new Event('notepilot:docs-updated'));
-    toast.success('Notes saved to your document!');
+    try {
+      const { data } = await api.updateDocument(activeDocId, { content: cleaned });
+      const savedDoc: StudyDocument = data.data.document;
+      setAllDocs((prev) => prev.map((d) => (d.id === activeDocId ? savedDoc : d)));
+      window.dispatchEvent(new Event('notepilot:docs-updated'));
+      toast.success('Notes saved and synced!');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Could not save notes.');
+    }
   };
-
-  useEffect(() => {
-    const userDocs = loadDocuments(userId);
-    setAllDocs(userDocs);
-    const match = (docId && userDocs.find((d) => d.id === docId)) || userDocs[0];
-    setActiveDocId(match?.id || '');
-    setSourceText(match?.content || '');
-  }, [userId, docId]);
 
   const deriveInitialTab = (): WorkspaceTab => {
     const qTab = searchParams.get('tab') as WorkspaceTab | null;
@@ -95,6 +85,33 @@ const FeatureWorkspace: React.FC = () => {
   const [flashcardType, setFlashcardType] = useState<'basic' | 'qa' | 'cloze'>('basic');
 
   const activeDoc = allDocs.find((d) => d.id === activeDocId);
+
+  useEffect(() => {
+    let active = true;
+    const loadCloudDocs = async () => {
+      if (!userId) {
+        if (active) setAllDocs([]);
+        return;
+      }
+      try {
+        const { data } = await api.fetchDocuments();
+        if (!active) return;
+        const userDocs: StudyDocument[] = Array.isArray(data?.data?.documents)
+          ? data.data.documents
+          : [];
+        setAllDocs(userDocs);
+        const match = (docId && userDocs.find((d) => d.id === docId)) || userDocs[0];
+        setActiveDocId(match?.id || '');
+        setSourceText(match?.content || '');
+      } catch (err) {
+        console.error('Failed to load workspace documents:', err);
+      }
+    };
+    loadCloudDocs();
+    return () => {
+      active = false;
+    };
+  }, [userId, docId]);
 
   useEffect(() => {
     if (featureId && ['summary', 'flashcards', 'quiz', 'ask', 'image'].includes(featureId)) {
