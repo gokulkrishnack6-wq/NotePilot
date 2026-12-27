@@ -17,7 +17,8 @@ export interface Flashcard {
  */
 export const generateFlashcards = async (
   content: string,
-  numberOfCards: number = 10
+  numberOfCards: number = 10,
+  instructions?: string
 ): Promise<Flashcard[]> => {
   try {
     // 1. Define the system instruction to set the AI's role.
@@ -25,17 +26,24 @@ export const generateFlashcards = async (
       text: 'Flashcard expert. Respond ONLY with valid JSON. Be concise and direct — no filler text.',
     };
 
-    // 2. Create a specific prompt for the user's request.
-    const prompt = `
-      Create exactly ${numberOfCards} flashcards from the following content.
-      Each flashcard should have a clear question/term on the front and a comprehensive answer/definition on the back.
-      Include a mix of difficulty levels ('easy', 'medium', 'hard') and at least two relevant tags for each card.
+    const cleanedInstructions =
+      instructions && instructions.trim() && instructions.trim().toLowerCase() !== 'yes'
+        ? instructions.trim()
+        : 'Cover the most important terms, definitions, and concepts.';
 
-      Content:
-      ---
-      ${cleanAndTruncateText(content, 12000)}
-      ---
-    `;
+    // 2. Create a specific prompt separating PDF source content from optional instructions.
+    const prompt = `
+Create exactly ${numberOfCards} flashcards based ONLY on the Source PDF content below.
+Each flashcard should have a clear question/term on the front and a concise answer/definition on the back.
+Include a mix of difficulty levels ('easy', 'medium', 'hard') and at least two relevant tags for each card.
+
+User instructions: ${cleanedInstructions}
+
+Source PDF content:
+---
+${cleanAndTruncateText(content, 12000)}
+---
+`.trim();
 
     // 3. Configure the model to use JSON output with a specific schema.
     const generationConfig: GenerationConfig = {

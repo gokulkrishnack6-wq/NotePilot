@@ -17,6 +17,7 @@ export interface QuizOptions {
   difficulty: 'easy' | 'medium' | 'hard';
   questionType: 'multiple-choice' | 'true-false' | 'short-answer' | 'mixed';
   topic?: string;
+  instructions?: string;
 }
 
 /**
@@ -35,21 +36,29 @@ export const generateQuiz = async (
       text: 'Quiz generator. Respond ONLY with valid JSON. Be concise and test understanding — no filler text.',
     };
 
-    // 2. Create a specific prompt for the user's request.
+    const cleanedInstructions =
+      options.instructions && options.instructions.trim() && options.instructions.trim().toLowerCase() !== 'yes'
+        ? options.instructions.trim()
+        : 'Generate a balanced set of questions covering the key concepts.';
+
+    // 2. Create a specific prompt separating PDF source content from optional user instructions.
     const prompt = `
-      Create a ${options.difficulty} quiz with exactly ${options.numberOfQuestions} ${options.questionType} questions based on the following content.
-      ${options.topic ? `The quiz should focus on the topic: ${options.topic}.` : ''}
+Create a ${options.difficulty} quiz with exactly ${options.numberOfQuestions} ${options.questionType} questions based ONLY on the provided Source PDF content below.
+${options.topic ? `The quiz should focus on the topic: ${options.topic}.` : ''}
 
-      Content:
-      ---
-      ${cleanAndTruncateText(content, 12000)}
-      ---
+User instructions: ${cleanedInstructions}
+(If the user asks for a specific page like "--- Page 1 ---", difficulty, or question count, prioritize those instructions while staying strictly grounded in the Source PDF content.)
 
-      Requirements:
-      - For multiple-choice questions, provide exactly 4 options. For true/false, provide two options: "True" and "False".
-      - For every question, include a clear and concise explanation for why the correct answer is right.
-      - Ensure the questions test understanding and critical thinking, not just simple memorization.
-    `;
+Source PDF content:
+---
+${cleanAndTruncateText(content, 12000)}
+---
+
+Requirements:
+- For multiple-choice questions, provide exactly 4 options. For true/false, provide two options: "True" and "False".
+- For every question, include a clear and concise explanation for why the correct answer is right.
+- Generate questions ONLY from the Source PDF content above. Never use the short user instruction itself as the quiz topic unless it references the source material.
+`.trim();
 
     // 3. Configure the model to use JSON output with a specific schema.
     const generationConfig: GenerationConfig = {

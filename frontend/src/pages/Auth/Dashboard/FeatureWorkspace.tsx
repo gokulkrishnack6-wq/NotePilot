@@ -120,12 +120,32 @@ const FeatureWorkspace: React.FC = () => {
     ]);
   };
 
-  const runGeneration = async (tab: WorkspaceTab, promptText: string) => {
-    const clean = promptText.trim();
-    if (!clean) {
-      toast.error('Please add some notes or type a prompt first.');
+  const runGeneration = async (
+    tab: WorkspaceTab,
+    sourceOrPrompt: string,
+    instructions?: string
+  ) => {
+    const cleanSource = sourceOrPrompt.trim();
+    const cleanInstructions = (instructions || '').trim();
+
+    if (tab === 'summary' || tab === 'quiz' || tab === 'flashcards') {
+      if (!cleanSource || hasPlaceholderText) {
+        toast.error(
+          'No extracted PDF text yet. Please upload a PDF or paste study notes in the left pane first.'
+        );
+        return;
+      }
+    } else if (!cleanSource) {
+      toast.error('Please type a question or prompt first.');
       return;
     }
+
+    const userBubbleText =
+      tab === 'ask' || tab === 'image'
+        ? cleanSource
+        : cleanInstructions
+        ? `${cleanInstructions} (from ${activeDoc?.title || 'source notes'})`
+        : `Generate ${tab === 'summary' ? 'summary' : tab === 'flashcards' ? 'flashcards' : 'quiz'} from "${activeDoc?.title || 'source notes'}"`;
 
     setIsLoading(true);
     setMessages((prev) => [
@@ -133,12 +153,7 @@ const FeatureWorkspace: React.FC = () => {
       {
         id: `${Date.now()}-u`,
         role: 'user',
-        content:
-          tab === 'ask' || tab === 'image'
-            ? clean
-            : clean.length > 220
-            ? `${clean.slice(0, 220)}…`
-            : clean,
+        content: userBubbleText,
         type: 'text',
       },
     ]);
@@ -147,28 +162,29 @@ const FeatureWorkspace: React.FC = () => {
       let response;
       switch (tab) {
         case 'ask':
-          response = await api.askQuestion(clean);
+          response = await api.askQuestion(cleanSource);
           addAssistantMessage(response.data.data, 'text');
           break;
         case 'summary':
-          response = await api.generateSummary(clean, summaryType);
+          response = await api.generateSummary(cleanSource, summaryType, cleanInstructions);
           addAssistantMessage(response.data.data, 'summary');
           break;
         case 'quiz':
           response = await api.generateQuiz(
-            clean,
+            cleanSource,
             quizOptions.numberOfQuestions,
             quizOptions.difficulty,
-            quizOptions.questionType
+            quizOptions.questionType,
+            cleanInstructions
           );
           addAssistantMessage(response.data.data, 'quiz');
           break;
         case 'flashcards':
-          response = await api.generateFlashcards(clean, flashcardType);
+          response = await api.generateFlashcards(cleanSource, flashcardType, cleanInstructions);
           addAssistantMessage(response.data.data, 'flashcards');
           break;
         case 'image':
-          response = await api.generateImage(clean);
+          response = await api.generateImage(cleanSource);
           addAssistantMessage(response.data.data, 'image');
           break;
       }
@@ -183,14 +199,22 @@ const FeatureWorkspace: React.FC = () => {
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    const toSend = input.trim();
-    if (!toSend) return;
+    const typed = input.trim();
     setInput('');
+
+    // For Summary, Flashcards, and Quiz: ALWAYS send sourceText as the PDF content
+    // and treat whatever the user typed strictly as optional instructions.
+    if (activeTab === 'summary' || activeTab === 'quiz' || activeTab === 'flashcards') {
+      await runGeneration(activeTab, sourceText, typed);
+      return;
+    }
+
+    if (!typed) return;
     await runGeneration(
       activeTab,
-      activeTab === 'ask' && sourceText.trim()
-        ? `Context from "${activeDoc?.title || 'my notes'}":\n${sourceText.slice(0, 3500)}\n\nQuestion: ${toSend}`
-        : toSend
+      activeTab === 'ask' && sourceText.trim() && !hasPlaceholderText
+        ? `Context from "${activeDoc?.title || 'my notes'}":\n${sourceText.slice(0, 8000)}\n\nQuestion: ${typed}`
+        : typed
     );
   };
 
@@ -272,9 +296,9 @@ const FeatureWorkspace: React.FC = () => {
   ];
 
   const placeholders: Record<WorkspaceTab, string> = {
-    summary: 'Paste extra notes to summarize, or click "Generate from document" above…',
-    flashcards: 'Paste study material to create flashcards…',
-    quiz: 'Paste content to generate quiz questions…',
+    summary: "Optional instructions (e.g., 'Focus on key formulas', 'Keep it brief')...",
+    flashcards: "Optional instructions (e.g., 'Definitions only', 'Focus on page 2')...",
+    quiz: "Optional instructions (e.g., 'Focus on page 1', 'Make it hard', '10 MCQs')...",
     ask: 'Ask anything about your document or topic…',
     image: 'Describe a diagram or visual concept to generate…',
   };
@@ -617,10 +641,17 @@ const FeatureWorkspace: React.FC = () => {
             />
             <button
               type="submit"
-              disabled={isLoading || !input.trim()}
+              disabled={
+                isLoading ||
+                (activeTab === 'ask' || activeTab === 'image'
+                  ? !input.trim()
+                  : !sourceText.trim())
+              }
               className="px-4 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 flex-shrink-0"
             >
-              <span>Send</span>
+              <span>
+                {activeTab === 'ask' || activeTab === 'image' || input.trim() ? 'Send' : 'Generate'}
+              </span>
               <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" />
               </svg>

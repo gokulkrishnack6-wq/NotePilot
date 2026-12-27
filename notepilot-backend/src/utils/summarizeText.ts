@@ -5,6 +5,7 @@ export interface SummaryOptions {
   length: 'short' | 'medium' | 'long';
   style: 'bullet-points' | 'paragraph' | 'outline';
   focusAreas?: string[];
+  instructions?: string;
 }
 
 export interface SummaryTerm {
@@ -141,17 +142,23 @@ export const summarizeText = async (
       text: 'Academic tutor. Respond ONLY with valid JSON. Be concise, accurate, and direct — zero filler intro/outro text.',
     };
 
+    const cleanedInstructions =
+      options.instructions && options.instructions.trim() && options.instructions.trim().toLowerCase() !== 'yes'
+        ? `User instructions: ${options.instructions.trim()}`
+        : '';
+
     const prompt = `
-Summarize the following study material with ${lengthInstructions[options.length]}.
+Summarize the following Source PDF content with ${lengthInstructions[options.length]}.
 ${styleInstructions[options.style]}
 ${focusInstruction}
+${cleanedInstructions}
 
 Return a JSON object with:
 - "summary": A concise, student-friendly Overview (2–4 sentences, plain text or clean markdown).
 - "keyPoints": An array of 5–8 concise key points/concepts directly from the text.
 - "importantTerms": An array of objects {"term": "...", "definition": "..."} for key terms found in the text (empty array if none).
 
-Study material:
+Source PDF content:
 ---
 ${cleanedText}
 ---

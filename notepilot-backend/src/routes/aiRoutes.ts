@@ -189,7 +189,7 @@ router.post('/ask', async (req: AuthRequest, res: Response) => {
  */
 router.post('/summary', async (req: AuthRequest, res: Response) => {
   try {
-    const { text, type = 'paragraph' } = req.body;
+    const { text, type = 'paragraph', instructions } = req.body;
     if (!text || typeof text !== 'string' || !text.trim()) {
       return res.status(400).json({ error: "The 'text' field is required and must be a non-empty string." });
     }
@@ -206,7 +206,7 @@ router.post('/summary', async (req: AuthRequest, res: Response) => {
     if (type === 'paragraph') style = 'paragraph';
 
     const length: 'short' | 'medium' | 'long' = 'medium';
-    const result = await summarizeText(text, { length, style });
+    const result = await summarizeText(text, { length, style, instructions });
 
     const userId = req.user!.id;
     let savedChatId: string | undefined;
@@ -254,13 +254,26 @@ router.post('/summary', async (req: AuthRequest, res: Response) => {
  */
 router.post('/quiz', async (req: AuthRequest, res: Response) => {
   try {
-    const { content, numberOfQuestions = 5, difficulty = 'medium', questionType = 'multiple-choice' } = req.body;
-    if (!content) {
-      return res.status(400).json({ error: 'Content is required' });
+    const {
+      content,
+      numberOfQuestions = 5,
+      difficulty = 'medium',
+      questionType = 'multiple-choice',
+      instructions,
+    } = req.body;
+    if (!content || typeof content !== 'string' || !content.trim()) {
+      return res.status(400).json({
+        error: 'No source PDF content found. Please upload a PDF or paste study notes first.',
+      });
     }
 
     const userId = req.user!.id;
-    const questions = await generateQuiz(content, { numberOfQuestions, difficulty, questionType });
+    const questions = await generateQuiz(content, {
+      numberOfQuestions,
+      difficulty,
+      questionType,
+      instructions,
+    });
 
     void Promise.resolve(
       supabase.from('chats').insert({
@@ -303,13 +316,15 @@ router.post('/quiz', async (req: AuthRequest, res: Response) => {
  */
 router.post('/flashcards', async (req: AuthRequest, res: Response) => {
   try {
-    const { content, type = 'basic' } = req.body;
-    if (!content) {
-      return res.status(400).json({ error: 'Content is required' });
+    const { content, type = 'basic', instructions } = req.body;
+    if (!content || typeof content !== 'string' || !content.trim()) {
+      return res.status(400).json({
+        error: 'No source PDF content found. Please upload a PDF or paste study notes first.',
+      });
     }
 
     const userId = req.user!.id;
-    const flashcards = await generateFlashcards(content, type);
+    const flashcards = await generateFlashcards(content, typeof type === 'number' ? type : 10, instructions);
 
     void Promise.resolve(
       supabase.from('chats').insert({

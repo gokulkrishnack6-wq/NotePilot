@@ -9,26 +9,32 @@ export const getProfile = () => apiClient.get('/auth/profile');
 
 // AI Features
 export const askQuestion = (question: string) => apiClient.post('/ai/ask', { question });
-export const generateSummary = (text: string, type: 'paragraph' | 'keypoints' | 'bullets') =>
-	apiClient.post<{data: SummaryData}>('/ai/summary', { text, type });
+export const generateSummary = (
+	text: string,
+	type: 'paragraph' | 'keypoints' | 'bullets',
+	instructions?: string
+) => apiClient.post<{data: SummaryData}>('/ai/summary', { text, type, instructions });
 export const generateQuiz = (
 	content: string,
 	numberOfQuestions: number = 5,
 	difficulty: 'easy' | 'medium' | 'hard' = 'medium',
-	questionType: 'multiple-choice' | 'true-false' | 'short-answer' | 'mixed' = 'multiple-choice'
+	questionType: 'multiple-choice' | 'true-false' | 'short-answer' | 'mixed' = 'multiple-choice',
+	instructions?: string
 ) =>
 	apiClient.post<{data: QuizData}>('/ai/quiz', {
 		content,
 		numberOfQuestions,
 		difficulty,
-		questionType
+		questionType,
+		instructions
 	});
 export const generateImage = (prompt: string) => apiClient.post<{data: ImageData}>('/ai/image', { prompt });
 export const generateFlashcards = (
 	content: string,
-	type: 'basic' | 'qa' | 'cloze' = 'basic'
+	type: 'basic' | 'qa' | 'cloze' = 'basic',
+	instructions?: string
 ) =>
-	apiClient.post<{data: {flashcards: string[]}}>('/ai/flashcards', { content, type });
+	apiClient.post<{data: {flashcards: string[]}}>('/ai/flashcards', { content, type, instructions });
 
 // Server-side PDF text extraction fallback
 export const extractPdfText = (file: File) => {
