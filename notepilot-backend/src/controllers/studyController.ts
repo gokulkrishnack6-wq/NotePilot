@@ -1,8 +1,13 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middlewares/authMiddleware';
-import StudySession from '../models/StudySession';
-import Chat from '../models/Chat';
-import Document from '../models/Document';
+import { supabase } from '../config/db';
+import {
+  DEFAULT_SESSION_PROGRESS,
+  DEFAULT_SESSION_SETTINGS,
+  mapStudySessionRow
+} from '../models/StudySession';
+import { mapChatRow } from '../models/Chat';
+import { mapDocumentRow } from '../models/Document';
 import { studyValidation } from '../utils/validation';
 
 export const createStudySession = async (req: AuthRequest, res: Response) => {
@@ -13,24 +18,35 @@ export const createStudySession = async (req: AuthRequest, res: Response) => {
     }
 
     const { title, subject, description, difficulty, studyMode } = value;
-    const userId = req.user!._id;
+    const userId = req.user!.id;
 
-    const session = new StudySession({
-      userId,
-      title,
-      subject,
-      description,
-      settings: {
-        difficulty,
-        studyMode
-      }
-    });
+    const { data, error: insertError } = await supabase
+      .from('study_sessions')
+      .insert({
+        user_id: userId,
+        title: title.trim(),
+        subject: subject.trim(),
+        description,
+        documents: [],
+        chats: [],
+        progress: DEFAULT_SESSION_PROGRESS,
+        settings: {
+          ...DEFAULT_SESSION_SETTINGS,
+          ...(difficulty && { difficulty }),
+          ...(studyMode && { studyMode })
+        },
+        is_active: true
+      })
+      .select('*')
+      .single();
 
-    await session.save();
+    if (insertError || !data) {
+      throw insertError || new Error('Failed to create study session');
+    }
 
     res.status(201).json({
       success: true,
-      data: session
+      data: mapStudySessionRow(data)
     });
   } catch (error) {
     console.error('Error creating study session:', error);
@@ -40,28 +56,43 @@ export const createStudySession = async (req: AuthRequest, res: Response) => {
 
 export const getStudySessions = async (req: AuthRequest, res: Response) => {
   try {
-    const userId = req.user!._id;
+    const userId = req.user!.id;
     const { page = 1, limit = 10, subject, isActive } = req.query;
+    const pageNum = Number(page);
+    const limitNum = Number(limit);
+    const from = (pageNum - 1) * limitNum;
+    const to = from + limitNum - 1;
 
-    const query: any = { userId };
-    if (subject) query.subject = { $regex: subject, $options: 'i' };
-    if (isActive !== undefined) query.isActive = isActive === 'true';
+    let query = supabase
+      .from('study_sessions')
+      .select('*', { count: 'exact' })
+      .eq('user_id', userId);
 
-    const sessions = await StudySession.find(query)
-      .populate('documents', 'originalName uploadDate')
-      .sort({ updatedAt: -1 })
-      .limit(Number(limit) * 1)
-      .skip((Number(page) - 1) * Number(limit));
+    if (subject) {
+      query = query.ilike('subject', `%${String(subject)}%`);
+    }
+    if (isActive !== undefined) {
+      query = query.eq('is_active', isActive === 'true');
+    }
 
-    const total = await StudySession.countDocuments(query);
+    const { data, count, error } = await query
+      .order('updated_at', { ascending: false })
+      .range(from, to);
+
+    if (error) {
+      throw error;
+    }
+
+    const sessions = (data || []).map(mapStudySessionRow);
+    const total = count ?? 0;
 
     res.json({
       success: true,
       data: {
         sessions,
         pagination: {
-          current: Number(page),
-          pages: Math.ceil(total / Number(limit)),
+          current: pageNum,
+          pages: Math.ceil(total / limitNum),
           total
         }
       }
@@ -75,19 +106,70 @@ export const getStudySessions = async (req: AuthRequest, res: Response) => {
 export const getStudySessionById = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const userId = req.user!._id;
+    const userId = req.user!.id;
 
-    const session = await StudySession.findOne({ _id: id, userId })
-      .populate('documents', 'originalName uploadDate size processingStatus')
-      .populate('chats', 'type createdAt isBookmarked');
+    const { data, error } = await supabase
+      .from('study_sessions')
+      .select('*')
+      .eq('id', id)
+      .eq('user_id', userId)
+      .maybeSingle();
 
-    if (!session) {
+    if (error) {
+      throw error;
+    }
+
+    if (!data) {
       return res.status(404).json({ error: 'Study session not found' });
+    }
+
+    const session = mapStudySessionRow(data);
+
+    // Populate related documents and chats when IDs exist
+    let populatedDocuments: any[] = session.documents;
+    if (session.documents.length > 0) {
+      const { data: docs } = await supabase
+        .from('documents')
+        .select('id, original_name, upload_date, size, processing_status')
+        .in('id', session.documents)
+        .eq('user_id', userId);
+      if (docs) {
+        populatedDocuments = docs.map(d => ({
+          id: d.id,
+          _id: d.id,
+          originalName: d.original_name,
+          uploadDate: d.upload_date,
+          size: d.size,
+          processingStatus: d.processing_status
+        }));
+      }
+    }
+
+    let populatedChats: any[] = session.chats;
+    if (session.chats.length > 0) {
+      const { data: chats } = await supabase
+        .from('chats')
+        .select('id, type, created_at, is_bookmarked')
+        .in('id', session.chats)
+        .eq('user_id', userId);
+      if (chats) {
+        populatedChats = chats.map(c => ({
+          id: c.id,
+          _id: c.id,
+          type: c.type,
+          createdAt: c.created_at,
+          isBookmarked: c.is_bookmarked
+        }));
+      }
     }
 
     res.json({
       success: true,
-      data: session
+      data: {
+        ...session,
+        documents: populatedDocuments,
+        chats: populatedChats
+      }
     });
   } catch (error) {
     console.error('Error fetching study session:', error);
@@ -98,22 +180,40 @@ export const getStudySessionById = async (req: AuthRequest, res: Response) => {
 export const updateStudySession = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const userId = req.user!._id;
+    const userId = req.user!.id;
     const updates = req.body;
 
-    const session = await StudySession.findOneAndUpdate(
-      { _id: id, userId },
-      { $set: updates },
-      { new: true, runValidators: true }
-    );
+    const payload: Record<string, any> = {
+      updated_at: new Date().toISOString()
+    };
+    if (updates.title !== undefined) payload.title = updates.title;
+    if (updates.subject !== undefined) payload.subject = updates.subject;
+    if (updates.description !== undefined) payload.description = updates.description;
+    if (updates.documents !== undefined) payload.documents = updates.documents;
+    if (updates.chats !== undefined) payload.chats = updates.chats;
+    if (updates.progress !== undefined) payload.progress = updates.progress;
+    if (updates.settings !== undefined) payload.settings = updates.settings;
+    if (updates.isActive !== undefined) payload.is_active = updates.isActive;
 
-    if (!session) {
+    const { data, error } = await supabase
+      .from('study_sessions')
+      .update(payload)
+      .eq('id', id)
+      .eq('user_id', userId)
+      .select('*')
+      .maybeSingle();
+
+    if (error) {
+      throw error;
+    }
+
+    if (!data) {
       return res.status(404).json({ error: 'Study session not found' });
     }
 
     res.json({
       success: true,
-      data: session
+      data: mapStudySessionRow(data)
     });
   } catch (error) {
     console.error('Error updating study session:', error);
@@ -121,39 +221,58 @@ export const updateStudySession = async (req: AuthRequest, res: Response) => {
   }
 };
 
-
 export const addDocumentToSession = async (req: AuthRequest, res: Response) => {
   try {
     const { sessionId, documentId } = req.params;
-    const userId = req.user!._id;
+    const userId = req.user!.id;
 
-    // Check if session and document exist for this user
-    const session = await StudySession.findOne({ _id: sessionId, userId });
-    if (!session) {
+    const { data: sessionRow, error: sessionErr } = await supabase
+      .from('study_sessions')
+      .select('*')
+      .eq('id', sessionId)
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (sessionErr) throw sessionErr;
+    if (!sessionRow) {
       return res.status(404).json({ error: 'Study session not found' });
     }
 
-    const document = await Document.findOne({ _id: documentId, userId }) as any;
-    if (!document) {
+    const { data: docRow, error: docErr } = await supabase
+      .from('documents')
+      .select('id')
+      .eq('id', documentId)
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (docErr) throw docErr;
+    if (!docRow) {
       return res.status(404).json({ error: 'Document not found' });
     }
 
-    // Ensure ObjectId is treated properly (defensive)
-    const documentIdStr = (document._id as any).toString();
-    const isAlreadyPresent = session.documents.some(
-      (doc: any) => doc.toString() === documentIdStr
-    );
+    const currentDocs: string[] = Array.isArray(sessionRow.documents) ? sessionRow.documents : [];
+    const updatedDocs = currentDocs.includes(docRow.id)
+      ? currentDocs
+      : [...currentDocs, docRow.id];
 
-    if (!isAlreadyPresent) {
-      session.documents.push(document._id as typeof session.documents[0]);
-      await session.save();
+    if (updatedDocs.length !== currentDocs.length) {
+      const { error: updateErr } = await supabase
+        .from('study_sessions')
+        .update({
+          documents: updatedDocs,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', sessionId)
+        .eq('user_id', userId);
+
+      if (updateErr) throw updateErr;
     }
 
     res.json({
       success: true,
       data: {
-        sessionId: (session._id as string | { toString(): string }).toString(),
-        documentsCount: session.documents.length
+        sessionId: sessionRow.id,
+        documentsCount: updatedDocs.length
       }
     });
   } catch (error) {
@@ -166,28 +285,46 @@ export const updateStudyProgress = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
     const { completedTopics, currentTopic, timeSpent, studyGoals } = req.body;
-    const userId = req.user!._id;
+    const userId = req.user!.id;
 
-    const updateData: any = {};
-    if (completedTopics) updateData['progress.completedTopics'] = completedTopics;
-    if (currentTopic) updateData['progress.currentTopic'] = currentTopic;
-    if (timeSpent) updateData.$inc = { 'progress.timeSpent': timeSpent };
-    if (studyGoals) updateData['progress.studyGoals'] = studyGoals;
+    const { data: existing, error: lookupErr } = await supabase
+      .from('study_sessions')
+      .select('progress')
+      .eq('id', id)
+      .eq('user_id', userId)
+      .maybeSingle();
 
-    const session = await StudySession.findOneAndUpdate(
-      { _id: id, userId },
-      updateData,
-      { new: true }
-    );
-
-    if (!session) {
+    if (lookupErr) throw lookupErr;
+    if (!existing) {
       return res.status(404).json({ error: 'Study session not found' });
     }
+
+    const currentProgress = existing.progress || DEFAULT_SESSION_PROGRESS;
+    const updatedProgress = {
+      ...currentProgress,
+      ...(completedTopics && { completedTopics }),
+      ...(currentTopic && { currentTopic }),
+      ...(studyGoals && { studyGoals }),
+      timeSpent: (currentProgress.timeSpent ?? 0) + (typeof timeSpent === 'number' ? timeSpent : 0)
+    };
+
+    const { data, error: updateErr } = await supabase
+      .from('study_sessions')
+      .update({
+        progress: updatedProgress,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', id)
+      .eq('user_id', userId)
+      .select('progress')
+      .single();
+
+    if (updateErr || !data) throw updateErr || new Error('Failed to update progress');
 
     res.json({
       success: true,
       data: {
-        progress: session.progress
+        progress: data.progress
       }
     });
   } catch (error) {
@@ -198,7 +335,7 @@ export const updateStudyProgress = async (req: AuthRequest, res: Response) => {
 
 export const getStudyAnalytics = async (req: AuthRequest, res: Response) => {
   try {
-    const userId = req.user!._id;
+    const userId = req.user!.id;
     const { period = '7d' } = req.query;
 
     let dateFilter: Date;
@@ -216,21 +353,38 @@ export const getStudyAnalytics = async (req: AuthRequest, res: Response) => {
         dateFilter = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     }
 
-    // Get study sessions analytics
-    const sessions = await StudySession.find({ userId, createdAt: { $gte: dateFilter } });
+    const sinceIso = dateFilter.toISOString();
+
+    const [{ data: sessionRows }, { data: chatRows }, { data: docRows }] = await Promise.all([
+      supabase
+        .from('study_sessions')
+        .select('*')
+        .eq('user_id', userId)
+        .gte('created_at', sinceIso),
+      supabase
+        .from('chats')
+        .select('*')
+        .eq('user_id', userId)
+        .gte('created_at', sinceIso),
+      supabase
+        .from('documents')
+        .select('*')
+        .eq('user_id', userId)
+        .gte('upload_date', sinceIso)
+    ]);
+
+    const sessions = (sessionRows || []).map(mapStudySessionRow);
+    const chats = (chatRows || []).map(mapChatRow);
+    const documents = (docRows || []).map(mapDocumentRow);
+
     const totalSessions = sessions.length;
     const activeSessions = sessions.filter(s => s.isActive).length;
-    const totalStudyTime = sessions.reduce((sum, s) => sum + s.progress.timeSpent, 0);
+    const totalStudyTime = sessions.reduce((sum, s) => sum + (s.progress?.timeSpent ?? 0), 0);
 
-    // Get chat analytics
-    const chats = await Chat.find({ userId, createdAt: { $gte: dateFilter } });
     const chatsByType = chats.reduce((acc, chat) => {
       acc[chat.type] = (acc[chat.type] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
-
-    // Get document analytics
-    const documents = await Document.find({ userId, uploadDate: { $gte: dateFilter } });
 
     res.json({
       success: true,

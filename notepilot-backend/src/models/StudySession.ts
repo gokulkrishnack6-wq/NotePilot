@@ -1,19 +1,19 @@
-import mongoose, { Document, Schema } from 'mongoose';
-
-export interface IStudySession extends Document {
-  userId: mongoose.Types.ObjectId;
+export interface IStudySession {
+  id: string;
+  _id: string;
+  userId: string;
   title: string;
   subject: string;
   description?: string;
-  documents: mongoose.Types.ObjectId[];
-  chats: mongoose.Types.ObjectId[];
+  documents: string[];
+  chats: string[];
   progress: {
     completedTopics: string[];
     currentTopic?: string;
     studyGoals: Array<{
       goal: string;
       completed: boolean;
-      dueDate?: Date;
+      dueDate?: string;
     }>;
     timeSpent: number; // in minutes
   };
@@ -21,69 +21,47 @@ export interface IStudySession extends Document {
     difficulty: 'easy' | 'medium' | 'hard';
     studyMode: 'reading' | 'practice' | 'review';
     reminderEnabled: boolean;
-    reminderTime?: Date;
+    reminderTime?: string;
   };
   isActive: boolean;
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt: string;
+  updatedAt: string;
 }
 
-const studySessionSchema = new Schema<IStudySession>({
-  userId: {
-    type: Schema.Types.ObjectId,
-    ref: 'User',
-    required: true
-  },
-  title: {
-    type: String,
-    required: true,
-    trim: true,
-    maxlength: 100
-  },
-  subject: {
-    type: String,
-    required: true,
-    trim: true
-  },
-  description: {
-    type: String,
-    maxlength: 500
-  },
-  documents: [{
-    type: Schema.Types.ObjectId,
-    ref: 'Document'
-  }],
-  chats: [{
-    type: Schema.Types.ObjectId,
-    ref: 'Chat'
-  }],
+export const DEFAULT_SESSION_PROGRESS: IStudySession['progress'] = {
+  completedTopics: [],
+  studyGoals: [],
+  timeSpent: 0
+};
+
+export const DEFAULT_SESSION_SETTINGS: IStudySession['settings'] = {
+  difficulty: 'medium',
+  studyMode: 'reading',
+  reminderEnabled: false
+};
+
+export const mapStudySessionRow = (row: any): IStudySession => ({
+  id: row.id,
+  _id: row.id,
+  userId: row.user_id,
+  title: row.title,
+  subject: row.subject,
+  description: row.description ?? undefined,
+  documents: row.documents ?? [],
+  chats: row.chats ?? [],
   progress: {
-    completedTopics: [{ type: String }],
-    currentTopic: { type: String },
-    studyGoals: [{
-      goal: { type: String, required: true },
-      completed: { type: Boolean, default: false },
-      dueDate: { type: Date }
-    }],
-    timeSpent: { type: Number, default: 0 }
+    completedTopics: row.progress?.completedTopics ?? [],
+    currentTopic: row.progress?.currentTopic,
+    studyGoals: row.progress?.studyGoals ?? [],
+    timeSpent: row.progress?.timeSpent ?? 0
   },
   settings: {
-    difficulty: {
-      type: String,
-      enum: ['easy', 'medium', 'hard'],
-      default: 'medium'
-    },
-    studyMode: {
-      type: String,
-      enum: ['reading', 'practice', 'review'],
-      default: 'reading'
-    },
-    reminderEnabled: { type: Boolean, default: false },
-    reminderTime: { type: Date }
+    difficulty: row.settings?.difficulty ?? 'medium',
+    studyMode: row.settings?.studyMode ?? 'reading',
+    reminderEnabled: row.settings?.reminderEnabled ?? false,
+    reminderTime: row.settings?.reminderTime
   },
-  isActive: { type: Boolean, default: true }
-}, {
-  timestamps: true
+  isActive: row.is_active ?? true,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at
 });
-
-export default mongoose.model<IStudySession>('StudySession', studySessionSchema);

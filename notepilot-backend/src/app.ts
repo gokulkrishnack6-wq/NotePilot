@@ -22,9 +22,9 @@ const app = express();
 app.use(helmet());
 
 app.use(cors({
-  origin: 'https://study-helper-six.vercel.app', // your frontend domain
-  methods: ['GET', 'POST', 'PUT', 'DELETE'], // allowed methods
-  credentials: true // if you use cookies
+  origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+  methods: ['GET', 'POST', 'PUT', 'DELETE'],
+  credentials: true
 }));
 
 // General middleware
@@ -73,6 +73,18 @@ app.get('/api', (req, res) => {
     },
     documentation: 'https://github.com/your-repo/notepilot-backend'
   });
+});
+
+// Serve compiled React/Vite frontend static assets
+const frontendDistPath = path.resolve(__dirname, '../../frontend/dist');
+app.use(express.static(frontendDistPath));
+
+// SPA catch-all route so React Router routes work on page refresh
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/api')) {
+    return next();
+  }
+  res.sendFile(path.join(frontendDistPath, 'index.html'));
 });
 
 // Error handling

@@ -1,13 +1,17 @@
-import mongoose, { Document, Schema } from 'mongoose';
-
-export interface IChat extends Document {
-  userId: mongoose.Types.ObjectId;
+export interface IChat {
+  id: string;
+  _id: string;
+  userId: string;
   sessionId?: string;
   type: 'question' | 'summary' | 'quiz' | 'image' | 'flashcard';
   input: {
     text?: string;
+    type?: string;
     imagePrompt?: string;
     pdfContent?: string;
+    numberOfQuestions?: number;
+    difficulty?: string;
+    questionType?: string;
   };
   output: {
     text?: string;
@@ -33,57 +37,21 @@ export interface IChat extends Document {
   };
   tags: string[];
   isBookmarked: boolean;
-  createdAt: Date;
+  createdAt: string;
+  updatedAt?: string;
 }
 
-const chatSchema = new Schema<IChat>({
-  userId: {
-    type: Schema.Types.ObjectId,
-    ref: 'User',
-    required: true
-  },
-  sessionId: { type: String },
-  type: {
-    type: String,
-    enum: ['question', 'summary', 'quiz', 'image', 'flashcard'],
-    required: true
-  },
-  input: {
-    text: { type: String },
-    imagePrompt: { type: String },
-    pdfContent: { type: String }
-  },
-  output: {
-    text: { type: String },
-    imageUrl: { type: String },
-    quiz: {
-      questions: [{
-        question: { type: String, required: true },
-        options: [{ type: String }],
-        correctAnswer: { type: String, required: true },
-        explanation: { type: String }
-      }]
-    },
-    flashcards: [{
-      front: { type: String, required: true },
-      back: { type: String, required: true }
-    }]
-  },
-  metadata: {
-    model: { type: String },
-    tokensUsed: { type: Number },
-    responseTime: { type: Number },
-    confidence: { type: Number, min: 0, max: 1 }
-  },
-  tags: [{ type: String }],
-  isBookmarked: { type: Boolean, default: false }
-}, {
-  timestamps: true
+export const mapChatRow = (row: any): IChat => ({
+  id: row.id,
+  _id: row.id,
+  userId: row.user_id,
+  sessionId: row.session_id ?? undefined,
+  type: row.type,
+  input: row.input ?? {},
+  output: row.output ?? {},
+  metadata: row.metadata ?? {},
+  tags: row.tags ?? [],
+  isBookmarked: row.is_bookmarked ?? false,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at
 });
-
-// Index for better query performance
-chatSchema.index({ userId: 1, createdAt: -1 });
-chatSchema.index({ userId: 1, type: 1 });
-chatSchema.index({ tags: 1 });
-
-export default mongoose.model<IChat>('Chat', chatSchema);

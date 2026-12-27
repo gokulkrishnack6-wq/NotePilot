@@ -1,15 +1,11 @@
-
-import mongoose from 'mongoose';
+import { createClient } from '@supabase/supabase-js';
 import { env } from './env';
 
-const connectDB = async (): Promise<void> => {
-  try {
-    const conn = await mongoose.connect(env.MONGODB_URI);
-    console.log(`MongoDB Connected: ${conn.connection.host}`);
-  } catch (error) {
-    console.error('Database connection failed:', error);
-    process.exit(1);
+export const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false
   }
-};
+});
 
-export default connectDB;
+export default supabase;

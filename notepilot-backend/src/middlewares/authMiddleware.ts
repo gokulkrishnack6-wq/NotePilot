@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import User, { IUser } from '../models/User';
+import { supabase } from '../config/db';
+import { IUser, mapUserRow } from '../models/User';
 
 export interface AuthRequest extends Request {
   user?: IUser;
@@ -20,13 +21,18 @@ export const authenticateToken = async (
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { userId: string };
-    const user = await User.findById(decoded.userId).select('-password');
 
-    if (!user) {
+    const { data, error } = await supabase
+      .from('users')
+      .select('id, username, email, profile, subscription, created_at, updated_at')
+      .eq('id', decoded.userId)
+      .maybeSingle();
+
+    if (error || !data) {
       return res.status(401).json({ error: 'Invalid token' });
     }
 
-    req.user = user;
+    req.user = mapUserRow(data, false);
     next();
   } catch (error) {
     return res.status(403).json({ error: 'Invalid or expired token' });
@@ -40,7 +46,7 @@ export const checkSubscription = (requiredPlan: 'free' | 'premium') => {
     }
 
     if (requiredPlan === 'premium' && req.user.subscription.plan !== 'premium') {
-      return res.status(403).json({ 
+      return res.status(403).json({
         error: 'Premium subscription required',
         upgradeUrl: '/api/auth/upgrade'
       });

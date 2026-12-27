@@ -1,101 +1,105 @@
-import mongoose, { Document, Schema } from 'mongoose';
 import bcrypt from 'bcryptjs';
 
-export interface IUser extends Document {
-  username: string;
-  email: string;
-  password: string;
-  profile: {
-    firstName?: string;
-    lastName?: string;
-    avatar?: string;
-    studyGoals?: string[];
-    preferences: {
-      aiPersonality: 'friendly' | 'professional' | 'casual';
-      difficultyLevel: 'beginner' | 'intermediate' | 'advanced';
-      studyReminders: boolean;
-    };
+export interface IUserProfile {
+  firstName?: string;
+  lastName?: string;
+  avatar?: string;
+  studyGoals?: string[];
+  preferences: {
+    aiPersonality: 'friendly' | 'professional' | 'casual';
+    difficultyLevel: 'beginner' | 'intermediate' | 'advanced';
+    studyReminders: boolean;
   };
-  subscription: {
-    plan: 'free' | 'premium';
-    expiresAt?: Date;
-    usage: {
-      aiQueries: number;
-      pdfUploads: number;
-      imagesGenerated: number;
-    };
-  };
-  createdAt: Date;
-  updatedAt: Date;
-  comparePassword(candidatePassword: string): Promise<boolean>;
 }
 
-const userSchema = new Schema<IUser>({
-  username: {
-    type: String,
-    required: true,
-    unique: true,
-    trim: true,
-    minlength: 3,
-    maxlength: 30
-  },
-  email: {
-    type: String,
-    required: true,
-    unique: true,
-    lowercase: true,
-    trim: true
-  },
-  password: {
-    type: String,
-    required: true,
-    minlength: 6
-  },
-  profile: {
-    firstName: { type: String, trim: true },
-    lastName: { type: String, trim: true },
-    avatar: { type: String },
-    studyGoals: [{ type: String }],
-    preferences: {
-      aiPersonality: {
-        type: String,
-        enum: ['friendly', 'professional', 'casual'],
-        default: 'friendly'
-      },
-      difficultyLevel: {
-        type: String,
-        enum: ['beginner', 'intermediate', 'advanced'],
-        default: 'intermediate'
-      },
-      studyReminders: { type: Boolean, default: true }
-    }
-  },
-  subscription: {
-    plan: {
-      type: String,
-      enum: ['free', 'premium'],
-      default: 'free'
-    },
-    expiresAt: { type: Date },
-    usage: {
-      aiQueries: { type: Number, default: 0 },
-      pdfUploads: { type: Number, default: 0 },
-      imagesGenerated: { type: Number, default: 0 }
-    }
-  }
-}, {
-  timestamps: true
-});
+export interface IUserSubscription {
+  plan: 'free' | 'premium';
+  expiresAt?: string;
+  usage: {
+    aiQueries: number;
+    pdfUploads: number;
+    imagesGenerated: number;
+  };
+}
 
-// Hash password before saving
-userSchema.pre('save', async function(next) {
-  if (!this.isModified('password')) return next();
-  this.password = await bcrypt.hash(this.password, 12);
-  next();
-});
+export interface IUser {
+  id: string;
+  _id: string;
+  username: string;
+  email: string;
+  password?: string;
+  profile: IUserProfile;
+  subscription: IUserSubscription;
+  createdAt: string;
+  updatedAt: string;
+}
 
-userSchema.methods.comparePassword = async function (candidatePassword: string): Promise<boolean> {
-  return await bcrypt.compare(candidatePassword, this.password);
+export const DEFAULT_USER_PREFERENCES: IUserProfile['preferences'] = {
+  aiPersonality: 'friendly',
+  difficultyLevel: 'intermediate',
+  studyReminders: true
 };
 
-export default mongoose.model<IUser>('User', userSchema);
+export const DEFAULT_USER_SUBSCRIPTION: IUserSubscription = {
+  plan: 'free',
+  usage: {
+    aiQueries: 0,
+    pdfUploads: 0,
+    imagesGenerated: 0
+  }
+};
+
+export const hashPassword = async (plainPassword: string): Promise<string> => {
+  return bcrypt.hash(plainPassword, 12);
+};
+
+export const comparePassword = async (
+  candidatePassword: string,
+  hashedPassword: string
+): Promise<boolean> => {
+  return bcrypt.compare(candidatePassword, hashedPassword);
+};
+
+export const mapUserRow = (row: any, includePassword = false): IUser => {
+  const profile: IUserProfile = {
+    firstName: row.profile?.firstName,
+    lastName: row.profile?.lastName,
+    avatar: row.profile?.avatar,
+    studyGoals: row.profile?.studyGoals || [],
+    preferences: {
+      aiPersonality: row.profile?.preferences?.aiPersonality || DEFAULT_USER_PREFERENCES.aiPersonality,
+      difficultyLevel: row.profile?.preferences?.difficultyLevel || DEFAULT_USER_PREFERENCES.difficultyLevel,
+      studyReminders:
+        row.profile?.preferences?.studyReminders !== undefined
+          ? row.profile.preferences.studyReminders
+          : DEFAULT_USER_PREFERENCES.studyReminders
+    }
+  };
+
+  const subscription: IUserSubscription = {
+    plan: row.subscription?.plan || DEFAULT_USER_SUBSCRIPTION.plan,
+    expiresAt: row.subscription?.expiresAt,
+    usage: {
+      aiQueries: row.subscription?.usage?.aiQueries ?? 0,
+      pdfUploads: row.subscription?.usage?.pdfUploads ?? 0,
+      imagesGenerated: row.subscription?.usage?.imagesGenerated ?? 0
+    }
+  };
+
+  const mapped: IUser = {
+    id: row.id,
+    _id: row.id,
+    username: row.username,
+    email: row.email,
+    profile,
+    subscription,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+
+  if (includePassword && row.password) {
+    mapped.password = row.password;
+  }
+
+  return mapped;
+};

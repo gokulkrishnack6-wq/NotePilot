@@ -1,12 +1,8 @@
-import './config/env'; 
+import './config/env';
 
 import app from './app';
-import connectDB from './config/db';
 
 const PORT = process.env.PORT || 5000;
-
-// Connect to database
-connectDB();
 
 // Handle unhandled promise rejections
 process.on('unhandledRejection', (err: Error) => {
@@ -20,9 +16,9 @@ process.on('uncaughtException', (err: Error) => {
   process.exit(1);
 });
 
-// Start server
+// Start server (Supabase client connects over HTTPS on demand)
 const server = app.listen(PORT, () => {
-  console.log(` Server running on port ${PORT} in ${process.env.NODE_ENV} mode`);
+  console.log(`Server running on port ${PORT} in ${process.env.NODE_ENV} mode`);
 });
 
 // Graceful shutdown

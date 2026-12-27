@@ -1,7 +1,13 @@
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { env } from '../config/env';
-import User from '../models/User';
+import { supabase } from '../config/db';
+import {
+  DEFAULT_USER_PREFERENCES,
+  DEFAULT_USER_SUBSCRIPTION,
+  comparePassword,
+  hashPassword,
+  mapUserRow
+} from '../models/User';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import { authValidation } from '../utils/validation';
 
@@ -21,38 +27,62 @@ export const register = async (req: Request, res: Response) => {
     }
 
     const { username, email, password, firstName, lastName } = value;
+    const normalizedEmail = email.toLowerCase().trim();
+    const trimmedUsername = username.trim();
 
-    const existingUser = await User.findOne({
-      $or: [{ email }, { username }]
-    });
+    // Check if email or username already exists
+    const { data: existingUser, error: lookupError } = await supabase
+      .from('users')
+      .select('id, email, username')
+      .or(`email.eq.${normalizedEmail},username.eq.${trimmedUsername}`)
+      .limit(1)
+      .maybeSingle();
+
+    if (lookupError) {
+      throw lookupError;
+    }
 
     if (existingUser) {
-      return res.status(400).json({ 
-        error: existingUser.email === email ? 'Email already registered' : 'Username already taken'
+      return res.status(400).json({
+        error: existingUser.email === normalizedEmail
+          ? 'Email already registered'
+          : 'Username already taken'
       });
     }
 
-    const user = new User({
-      username,
-      email,
-      password,
-      profile: {
-        firstName,
-        lastName
-      }
-    });
+    const hashedPassword = await hashPassword(password);
 
-    await user.save();
+    const { data: created, error: insertError } = await supabase
+      .from('users')
+      .insert({
+        username: trimmedUsername,
+        email: normalizedEmail,
+        password: hashedPassword,
+        profile: {
+          firstName: firstName?.trim(),
+          lastName: lastName?.trim(),
+          studyGoals: [],
+          preferences: DEFAULT_USER_PREFERENCES
+        },
+        subscription: DEFAULT_USER_SUBSCRIPTION
+      })
+      .select('id, username, email, profile, subscription, created_at, updated_at')
+      .single();
 
-    const typedUser = user as typeof user & { _id: any };
-    const token = generateToken(typedUser._id.toString());
+    if (insertError || !created) {
+      throw insertError || new Error('Failed to create user');
+    }
+
+    const user = mapUserRow(created, false);
+    const token = generateToken(user.id);
 
     res.status(201).json({
       success: true,
       data: {
         token,
         user: {
-          id: (user._id as string | { toString(): string }).toString(),
+          id: user.id,
+          _id: user._id,
           username: user.username,
           email: user.email,
           profile: user.profile,
@@ -75,29 +105,32 @@ export const login = async (req: Request, res: Response) => {
     }
 
     const { email, password } = value;
+    const normalizedEmail = email.toLowerCase().trim();
 
-    const userDoc = await User.findOne({ email }).select('+password');
-    const user = userDoc as (typeof User.prototype & { 
-      _id: any, 
-      username: string, 
-      email: string, 
-      profile: any, 
-      subscription: any, 
-      comparePassword: (password: string) => Promise<boolean> 
-    });
+    const { data: userRow, error: lookupError } = await supabase
+      .from('users')
+      .select('id, username, email, password, profile, subscription, created_at, updated_at')
+      .eq('email', normalizedEmail)
+      .maybeSingle();
 
-    if (!user || !(await user.comparePassword(password))) {
+    if (lookupError) {
+      throw lookupError;
+    }
+
+    if (!userRow || !(await comparePassword(password, userRow.password))) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    const token = generateToken(user._id.toString());
+    const user = mapUserRow(userRow, false);
+    const token = generateToken(user.id);
 
     res.json({
       success: true,
       data: {
         token,
         user: {
-          id: user._id.toString(),
+          id: user.id,
+          _id: user._id,
           username: user.username,
           email: user.email,
           profile: user.profile,
@@ -114,19 +147,14 @@ export const login = async (req: Request, res: Response) => {
 // GET PROFILE
 export const getProfile = async (req: AuthRequest, res: Response) => {
   try {
-    const user = req.user! as {
-      _id: any;
-      username: string;
-      email: string;
-      profile: any;
-      subscription: any;
-    };
+    const user = req.user!;
 
     res.json({
       success: true,
       data: {
         user: {
-          id: user._id.toString(),
+          id: user.id,
+          _id: user._id,
           username: user.username,
           email: user.email,
           profile: user.profile,
@@ -143,29 +171,40 @@ export const getProfile = async (req: AuthRequest, res: Response) => {
 // UPDATE PROFILE
 export const updateProfile = async (req: AuthRequest, res: Response) => {
   try {
-    const userId = req.user!._id;
+    const userId = req.user!.id;
     const { firstName, lastName, studyGoals, preferences } = req.body;
 
-    const updateData: any = {};
-    
-    if (firstName !== undefined) updateData['profile.firstName'] = firstName;
-    if (lastName !== undefined) updateData['profile.lastName'] = lastName;
-    if (studyGoals !== undefined) updateData['profile.studyGoals'] = studyGoals;
-    if (preferences !== undefined) {
-      if (preferences.aiPersonality) updateData['profile.preferences.aiPersonality'] = preferences.aiPersonality;
-      if (preferences.difficultyLevel) updateData['profile.preferences.difficultyLevel'] = preferences.difficultyLevel;
-      if (preferences.studyReminders !== undefined) updateData['profile.preferences.studyReminders'] = preferences.studyReminders;
-    }
+    const currentProfile = req.user!.profile;
+    const updatedProfile = {
+      ...currentProfile,
+      ...(firstName !== undefined && { firstName }),
+      ...(lastName !== undefined && { lastName }),
+      ...(studyGoals !== undefined && { studyGoals }),
+      preferences: {
+        ...currentProfile.preferences,
+        ...(preferences?.aiPersonality && { aiPersonality: preferences.aiPersonality }),
+        ...(preferences?.difficultyLevel && { difficultyLevel: preferences.difficultyLevel }),
+        ...(preferences?.studyReminders !== undefined && { studyReminders: preferences.studyReminders })
+      }
+    };
 
-    const user = await User.findByIdAndUpdate(
-      userId,
-      { $set: updateData },
-      { new: true, runValidators: true }
-    ).select('-password');
+    const { data, error } = await supabase
+      .from('users')
+      .update({
+        profile: updatedProfile,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', userId)
+      .select('id, username, email, profile, subscription, created_at, updated_at')
+      .single();
+
+    if (error || !data) {
+      throw error || new Error('Failed to update profile');
+    }
 
     res.json({
       success: true,
-      data: { user }
+      data: { user: mapUserRow(data, false) }
     });
   } catch (error) {
     console.error('Error updating profile:', error);
@@ -176,8 +215,19 @@ export const updateProfile = async (req: AuthRequest, res: Response) => {
 // GET USAGE STATS
 export const getUsageStats = async (req: AuthRequest, res: Response) => {
   try {
-    const userId = req.user!._id;
-    const user = await User.findById(userId);
+    const userId = req.user!.id;
+
+    const { data, error } = await supabase
+      .from('users')
+      .select('subscription')
+      .eq('id', userId)
+      .single();
+
+    if (error || !data) {
+      throw error || new Error('User not found');
+    }
+
+    const subscription = data.subscription || DEFAULT_USER_SUBSCRIPTION;
 
     const limits = {
       free: {
@@ -192,14 +242,14 @@ export const getUsageStats = async (req: AuthRequest, res: Response) => {
       }
     };
 
-    const currentLimits = limits[user!.subscription.plan];
+    const plan: 'free' | 'premium' = subscription.plan === 'premium' ? 'premium' : 'free';
 
     res.json({
       success: true,
       data: {
-        usage: user!.subscription.usage,
-        limits: currentLimits,
-        plan: user!.subscription.plan
+        usage: subscription.usage ?? DEFAULT_USER_SUBSCRIPTION.usage,
+        limits: limits[plan],
+        plan
       }
     });
   } catch (error) {
