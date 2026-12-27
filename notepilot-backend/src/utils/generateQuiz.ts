@@ -6,6 +6,7 @@ export interface QuizQuestion {
   question: string;
   options: string[];
   correctAnswer: string;
+  answer?: string;
   explanation: string;
   difficulty: 'easy' | 'medium' | 'hard';
 }
@@ -83,12 +84,62 @@ export const generateQuiz = async (
       throw new Error('No response from Gemini API');
     }
 
-    // 5. Parse the validated JSON string.
-    return JSON.parse(responseText);
+    // 5. Safely parse JSON (strip optional markdown fences) and normalize fields.
+    const cleaned = responseText
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/, '')
+      .trim();
 
-  } catch (error) {
-    console.error('Error generating quiz with Gemini:', error);
-    throw new Error('Failed to generate quiz. Please check the content and try again.');
+    let parsed: any;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      const arrayMatch = cleaned.match(/\[[\s\S]*\]/);
+      if (arrayMatch) {
+        parsed = JSON.parse(arrayMatch[0]);
+      } else {
+        const objMatch = cleaned.match(/\{[\s\S]*\}/);
+        parsed = objMatch ? JSON.parse(objMatch[0]) : [];
+      }
+    }
+
+    const rawList: any[] = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.questions)
+      ? parsed.questions
+      : Array.isArray(parsed?.quiz)
+      ? parsed.quiz
+      : Array.isArray(parsed?.items)
+      ? parsed.items
+      : [];
+
+    return rawList
+      .filter((q) => q && typeof q === 'object')
+      .map((q) => {
+        const answerText = String(q.correctAnswer ?? q.answer ?? '');
+        const options = Array.isArray(q.options)
+          ? q.options.map((o: any) => String(o ?? '')).filter(Boolean)
+          : q.options && typeof q.options === 'object'
+          ? Object.values(q.options).map((o: any) => String(o ?? '')).filter(Boolean)
+          : [];
+        return {
+          question: String(q.question ?? q.prompt ?? 'Question'),
+          options,
+          correctAnswer: answerText,
+          answer: answerText,
+          explanation: String(q.explanation ?? ''),
+          difficulty: (['easy', 'medium', 'hard'].includes(q.difficulty)
+            ? q.difficulty
+            : options.length > 0
+            ? 'medium'
+            : 'easy') as 'easy' | 'medium' | 'hard',
+        };
+      });
+
+  } catch (error: any) {
+    console.error('Error generating quiz with Gemini:', error?.status, error?.message, error);
+    throw new Error(`Failed to generate quiz: ${error?.message || 'Unknown error'}`);
   }
 };
 

@@ -1,14 +1,54 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { QuizData } from '../../types';
 
-const QuizResponse: React.FC<{ data: QuizData }> = ({ data }) => {
-  const questions = Array.isArray(data.quiz) ? data.quiz : [];
+interface NormalizedQuestion {
+  question: string;
+  options: string[];
+  answer: string;
+  explanation?: string;
+}
+
+const normalizeOptions = (raw: any): string[] => {
+  if (Array.isArray(raw)) {
+    return raw.map((opt) => (typeof opt === 'string' ? opt : String(opt ?? ''))).filter(Boolean);
+  }
+  if (raw && typeof raw === 'object') {
+    return Object.values(raw)
+      .map((opt) => (typeof opt === 'string' ? opt : String(opt ?? '')))
+      .filter(Boolean);
+  }
+  return [];
+};
+
+const normalizeQuestions = (data: any): NormalizedQuestion[] => {
+  const rawList = Array.isArray(data)
+    ? data
+    : Array.isArray(data?.quiz)
+    ? data.quiz
+    : Array.isArray(data?.questions)
+    ? data.questions
+    : Array.isArray(data?.items)
+    ? data.items
+    : [];
+
+  return rawList
+    .filter((q: any) => q && typeof q === 'object')
+    .map((q: any) => ({
+      question: String(q?.question ?? q?.prompt ?? 'Untitled question'),
+      options: normalizeOptions(q?.options),
+      answer: String(q?.answer ?? q?.correctAnswer ?? q?.correct_answer ?? ''),
+      explanation: q?.explanation ? String(q.explanation) : undefined,
+    }));
+};
+
+const QuizResponse: React.FC<{ data: QuizData | any }> = ({ data }) => {
+  const questions = useMemo(() => normalizeQuestions(data), [data]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, string>>({});
   const [revealed, setRevealed] = useState<Record<number, boolean>>({});
   const [showSummary, setShowSummary] = useState(false);
 
-  if (questions.length === 0) {
+  if (!Array.isArray(questions) || questions.length === 0) {
     return (
       <p className="text-sm text-[#64748B] dark:text-[#94A3B8]">
         No quiz questions were generated. Try again with more detailed notes.
@@ -16,10 +56,11 @@ const QuizResponse: React.FC<{ data: QuizData }> = ({ data }) => {
     );
   }
 
-  const normalize = (s: string) => s.trim().toLowerCase();
+  const normalize = (s: unknown) => String(s ?? '').trim().toLowerCase();
   const isCorrectOption = (opt: string, answer: string) => {
     const o = normalize(opt);
     const a = normalize(answer);
+    if (!o || !a) return false;
     return o === a || o.startsWith(`${a})`) || o.startsWith(`${a}.`) || a.includes(o);
   };
 
@@ -29,14 +70,15 @@ const QuizResponse: React.FC<{ data: QuizData }> = ({ data }) => {
     return acc;
   }, 0);
 
-  const q = questions[currentIndex];
-  const picked = selectedAnswers[currentIndex];
-  const isRevealed = !!revealed[currentIndex];
+  const safeIndex = Math.min(Math.max(currentIndex, 0), questions.length - 1);
+  const q = questions[safeIndex];
+  const picked = selectedAnswers[safeIndex];
+  const isRevealed = !!revealed[safeIndex];
 
   const handleSelectOption = (option: string) => {
     if (isRevealed) return;
-    setSelectedAnswers((prev) => ({ ...prev, [currentIndex]: option }));
-    setRevealed((prev) => ({ ...prev, [currentIndex]: true }));
+    setSelectedAnswers((prev) => ({ ...prev, [safeIndex]: option }));
+    setRevealed((prev) => ({ ...prev, [safeIndex]: true }));
   };
 
   const handleRestart = () => {
@@ -91,7 +133,7 @@ const QuizResponse: React.FC<{ data: QuizData }> = ({ data }) => {
             </svg>
           </span>
           <h3 className="text-sm font-semibold text-[#0F172A] dark:text-white">
-            Question {currentIndex + 1} of {questions.length}
+            Question {safeIndex + 1} of {questions.length}
           </h3>
         </div>
         <span className="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-[#F1F5F9] dark:bg-[#222536] text-[#0F172A] dark:text-[#F1F5F9]">
@@ -101,11 +143,11 @@ const QuizResponse: React.FC<{ data: QuizData }> = ({ data }) => {
 
       {/* Question Text */}
       <p className="text-sm sm:text-base font-semibold text-[#0F172A] dark:text-white leading-relaxed">
-        {q.question}
+        {q?.question}
       </p>
 
       {/* Options */}
-      {Array.isArray(q.options) && q.options.length > 0 ? (
+      {Array.isArray(q?.options) && q.options.length > 0 ? (
         <div className="space-y-2">
           {q.options.map((opt, i) => {
             const selected = picked === opt;
@@ -145,7 +187,7 @@ const QuizResponse: React.FC<{ data: QuizData }> = ({ data }) => {
       ) : (
         <button
           type="button"
-          onClick={() => setRevealed((prev) => ({ ...prev, [currentIndex]: !prev[currentIndex] }))}
+          onClick={() => setRevealed((prev) => ({ ...prev, [safeIndex]: !prev[safeIndex] }))}
           className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#EEF2FF] dark:bg-[#312E81] text-[#4F46E5] dark:text-[#C7D2FE]"
         >
           {isRevealed ? 'Hide Answer' : 'Reveal Answer'}
@@ -156,7 +198,7 @@ const QuizResponse: React.FC<{ data: QuizData }> = ({ data }) => {
       {isRevealed && (
         <div className="p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-[#1B1E2B] border border-[#E5E7EB] dark:border-[#2E3347] text-sm">
           <p className="font-semibold text-[#15803D] dark:text-[#4ADE80]">
-            Correct Answer: {q.answer}
+            Correct Answer: {q.answer || 'See explanation below'}
           </p>
           {q.explanation && (
             <p className="text-[#475569] dark:text-[#CBD5E1] mt-1 text-xs leading-relaxed">
@@ -170,14 +212,14 @@ const QuizResponse: React.FC<{ data: QuizData }> = ({ data }) => {
       <div className="flex items-center justify-between pt-2">
         <button
           type="button"
-          disabled={currentIndex === 0}
+          disabled={safeIndex === 0}
           onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[#E5E7EB] dark:border-[#2E3347] text-[#334155] dark:text-[#CBD5E1] hover:border-[#4F46E5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           Previous
         </button>
 
-        {currentIndex === questions.length - 1 ? (
+        {safeIndex === questions.length - 1 ? (
           <button
             type="button"
             onClick={() => setShowSummary(true)}

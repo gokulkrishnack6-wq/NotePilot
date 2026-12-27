@@ -286,12 +286,13 @@ router.post('/quiz', async (req: AuthRequest, res: Response) => {
       success: true,
       data: {
         quiz: questions,
+        questions,
         totalQuestions: questions.length,
       },
     });
-  } catch (error) {
-    console.error('Error creating quiz:', error);
-    res.status(500).json({ error: 'Failed to create quiz' });
+  } catch (error: any) {
+    console.error('Error creating quiz:', error?.status, error?.message, error);
+    res.status(500).json({ error: error?.message || 'Failed to create quiz' });
   }
 });
 

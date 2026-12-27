@@ -10,6 +10,7 @@ import { AuthContext } from '../../../context/AuthContext';
 import SummaryResponse from '../../../components/features/SummaryResponse';
 import QuizResponse from '../../../components/features/QuizResponse';
 import FlashcardsResponse from '../../../components/features/FlashcardsResponse';
+import ErrorBoundary from '../../../components/common/ErrorBoundary';
 
 type WorkspaceTab = 'summary' | 'flashcards' | 'quiz' | 'ask' | 'image';
 
@@ -212,7 +213,11 @@ const FeatureWorkspace: React.FC = () => {
       case 'summary':
         return <SummaryResponse data={message.content} title={activeDoc?.title || 'NotePilot Summary'} />;
       case 'quiz':
-        return <QuizResponse data={message.content} />;
+        return (
+          <ErrorBoundary fallbackTitle="Could not display quiz">
+            <QuizResponse data={message.content} />
+          </ErrorBoundary>
+        );
       case 'flashcards':
         return (
           <FlashcardsResponse
@@ -465,7 +470,9 @@ const FeatureWorkspace: React.FC = () => {
                 </div>
               ) : (
                 <div className="w-full max-w-2xl p-5 rounded-2xl rounded-tl-sm bg-white dark:bg-[#161822] border border-[#E5E7EB] dark:border-[#2E3347] shadow-sm">
-                  {renderMessageContent(msg)}
+                  <ErrorBoundary fallbackTitle="Could not display this AI response">
+                    {renderMessageContent(msg)}
+                  </ErrorBoundary>
                 </div>
               )}
             </div>
