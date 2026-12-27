@@ -284,7 +284,17 @@ const FeatureWorkspace: React.FC = () => {
       case 'quiz':
         return (
           <ErrorBoundary fallbackTitle="Could not display quiz">
-            <QuizResponse data={message.content} />
+            <QuizResponse
+              data={message.content}
+              onGenerateFlashcardsFromMistakes={async (mistakesContent) => {
+                handleTabChange('flashcards');
+                await runGeneration(
+                  'flashcards',
+                  mistakesContent,
+                  'Create targeted active-recall flashcards specifically from these missed quiz questions.'
+                );
+              }}
+            />
           </ErrorBoundary>
         );
       case 'flashcards':

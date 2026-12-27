@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { QuizData } from '../../types';
 
 interface NormalizedQuestion {
@@ -6,6 +6,11 @@ interface NormalizedQuestion {
   options: string[];
   answer: string;
   explanation?: string;
+}
+
+interface QuizResponseProps {
+  data: QuizData | any;
+  onGenerateFlashcardsFromMistakes?: (mistakesContent: string) => Promise<void> | void;
 }
 
 const normalizeOptions = (raw: any): string[] => {
@@ -41,14 +46,40 @@ const normalizeQuestions = (data: any): NormalizedQuestion[] => {
     }));
 };
 
-const QuizResponse: React.FC<{ data: QuizData | any }> = ({ data }) => {
-  const questions = useMemo(() => normalizeQuestions(data), [data]);
+const normalize = (s: unknown) => String(s ?? '').trim().toLowerCase();
+
+const isCorrectOption = (opt: string, answer: string) => {
+  const o = normalize(opt);
+  const a = normalize(answer);
+  if (!o || !a) return false;
+  return o === a || o.startsWith(`${a})`) || o.startsWith(`${a}.`) || a.includes(o);
+};
+
+const QuizResponse: React.FC<QuizResponseProps> = ({
+  data,
+  onGenerateFlashcardsFromMistakes,
+}) => {
+  const initialQuestions = useMemo(() => normalizeQuestions(data), [data]);
+  const [activeQuestions, setActiveQuestions] = useState<NormalizedQuestion[]>(initialQuestions);
+  const [isRetryMode, setIsRetryMode] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, string>>({});
   const [revealed, setRevealed] = useState<Record<number, boolean>>({});
   const [showSummary, setShowSummary] = useState(false);
+  const [isGeneratingCards, setIsGeneratingCards] = useState(false);
+  const [cardsError, setCardsError] = useState('');
 
-  if (!Array.isArray(questions) || questions.length === 0) {
+  useEffect(() => {
+    setActiveQuestions(initialQuestions);
+    setIsRetryMode(false);
+    setCurrentIndex(0);
+    setSelectedAnswers({});
+    setRevealed({});
+    setShowSummary(false);
+    setCardsError('');
+  }, [initialQuestions]);
+
+  if (!Array.isArray(activeQuestions) || activeQuestions.length === 0) {
     return (
       <p className="text-sm text-[#64748B] dark:text-[#94A3B8]">
         No quiz questions were generated. Try again with more detailed notes.
@@ -56,22 +87,15 @@ const QuizResponse: React.FC<{ data: QuizData | any }> = ({ data }) => {
     );
   }
 
-  const normalize = (s: unknown) => String(s ?? '').trim().toLowerCase();
-  const isCorrectOption = (opt: string, answer: string) => {
-    const o = normalize(opt);
-    const a = normalize(answer);
-    if (!o || !a) return false;
-    return o === a || o.startsWith(`${a})`) || o.startsWith(`${a}.`) || a.includes(o);
-  };
-
-  const score = questions.reduce((acc, q, idx) => {
+  const missedQuestions = activeQuestions.filter((q, idx) => {
     const picked = selectedAnswers[idx];
-    if (picked && isCorrectOption(picked, q.answer)) return acc + 1;
-    return acc;
-  }, 0);
+    return !picked || !isCorrectOption(picked, q.answer);
+  });
 
-  const safeIndex = Math.min(Math.max(currentIndex, 0), questions.length - 1);
-  const q = questions[safeIndex];
+  const score = activeQuestions.length - missedQuestions.length;
+
+  const safeIndex = Math.min(Math.max(currentIndex, 0), activeQuestions.length - 1);
+  const q = activeQuestions[safeIndex];
   const picked = selectedAnswers[safeIndex];
   const isRevealed = !!revealed[safeIndex];
 
@@ -81,39 +105,139 @@ const QuizResponse: React.FC<{ data: QuizData | any }> = ({ data }) => {
     setRevealed((prev) => ({ ...prev, [safeIndex]: true }));
   };
 
-  const handleRestart = () => {
+  const handleRestartFull = () => {
+    setActiveQuestions(initialQuestions);
+    setIsRetryMode(false);
     setCurrentIndex(0);
     setSelectedAnswers({});
     setRevealed({});
     setShowSummary(false);
+    setCardsError('');
+  };
+
+  const handleRetryMissed = () => {
+    if (missedQuestions.length === 0) return;
+    setActiveQuestions(missedQuestions);
+    setIsRetryMode(true);
+    setCurrentIndex(0);
+    setSelectedAnswers({});
+    setRevealed({});
+    setShowSummary(false);
+    setCardsError('');
+  };
+
+  const handleMakeFlashcardsFromMistakes = async () => {
+    if (!onGenerateFlashcardsFromMistakes || missedQuestions.length === 0) return;
+    setCardsError('');
+    setIsGeneratingCards(true);
+
+    const mistakesText = missedQuestions
+      .map((item, idx) => {
+        const lines = [
+          `Mistake ${idx + 1}: ${item.question}`,
+          `Correct Answer: ${item.answer || 'N/A'}`,
+        ];
+        if (item.explanation) {
+          lines.push(`Explanation: ${item.explanation}`);
+        }
+        return lines.join('\n');
+      })
+      .join('\n\n');
+
+    try {
+      await onGenerateFlashcardsFromMistakes(mistakesText);
+    } catch (err: any) {
+      setCardsError(
+        err?.response?.data?.error ||
+          err?.message ||
+          'AI is busy right now — please wait a few seconds and try again.'
+      );
+    } finally {
+      setIsGeneratingCards(false);
+    }
   };
 
   if (showSummary) {
-    const pct = Math.round((score / questions.length) * 100);
+    const pct = Math.round((score / activeQuestions.length) * 100);
+    const isPerfect = missedQuestions.length === 0;
+
     return (
-      <div className="space-y-4 text-center py-4">
+      <div className="space-y-5 text-center py-4">
         <div className="w-16 h-16 mx-auto rounded-2xl bg-[#EEF2FF] dark:bg-[#312E81] text-[#4F46E5] dark:text-[#A5B4FC] flex items-center justify-center text-xl font-bold">
           {pct}%
         </div>
-        <div>
-          <h3 className="text-lg font-bold text-[#0F172A] dark:text-white">Quiz Complete</h3>
-          <p className="text-sm text-[#64748B] dark:text-[#94A3B8] mt-1">
-            You answered <strong className="text-[#0F172A] dark:text-white">{score}</strong> of{' '}
-            <strong className="text-[#0F172A] dark:text-white">{questions.length}</strong> correctly.
+
+        <div className="space-y-2">
+          <div className="flex justify-center">
+            {isPerfect ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#DCFCE7] dark:bg-[#14532D]/60 text-[#15803D] dark:text-[#BBF7D0]">
+                Perfect Score!
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#FEF3C7] dark:bg-[#78350F]/50 text-[#B45309] dark:text-[#FDE68A]">
+                {missedQuestions.length} missed — Weak Areas
+              </span>
+            )}
+          </div>
+          <h3 className="text-lg font-bold text-[#0F172A] dark:text-white">
+            {score} / {activeQuestions.length} Correct
+          </h3>
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            {isPerfect
+              ? 'You nailed every single question in this set.'
+              : 'Drill your weak areas right away with targeted retries or flashcards.'}
           </p>
         </div>
-        <div className="flex justify-center gap-2 pt-2">
+
+        {/* Closed-loop Weak Areas Actions */}
+        {!isPerfect && (
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={handleRetryMissed}
+              className="w-full sm:w-auto px-4 py-2 rounded-xl np-btn-primary text-white text-xs font-semibold transition-all"
+            >
+              Retry Missed Questions ({missedQuestions.length})
+            </button>
+
+            {onGenerateFlashcardsFromMistakes && (
+              <button
+                type="button"
+                disabled={isGeneratingCards}
+                onClick={handleMakeFlashcardsFromMistakes}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-[#C7D2FE] dark:border-[#4338CA] bg-[#EEF2FF] dark:bg-[#312E81]/50 text-[#4F46E5] dark:text-[#C7D2FE] hover:bg-[#E0E7FF] dark:hover:bg-[#312E81] text-xs font-semibold transition-colors disabled:opacity-60"
+              >
+                {isGeneratingCards ? (
+                  <>
+                    <span className="w-3.5 h-3.5 border-2 border-[#4F46E5]/30 border-t-[#4F46E5] rounded-full animate-spin" />
+                    Generating…
+                  </>
+                ) : (
+                  'Generate Flashcards from Mistakes'
+                )}
+              </button>
+            )}
+          </div>
+        )}
+
+        {cardsError && (
+          <div className="max-w-md mx-auto p-3 rounded-xl bg-[#FEE2E2] dark:bg-[#7F1D1D]/30 border border-[#FECACA] dark:border-[#7F1D1D] text-xs text-[#DC2626] dark:text-[#FCA5A5]">
+            {cardsError}
+          </div>
+        )}
+
+        <div className="flex justify-center gap-2 pt-2 border-t border-[#F1F5F9] dark:border-[#1F2937]">
           <button
             type="button"
-            onClick={handleRestart}
-            className="px-4 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition-colors"
+            onClick={handleRestartFull}
+            className="px-3.5 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#2E3347] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F8FAFC] dark:hover:bg-[#1B1E2B] transition-colors"
           >
-            Retake Quiz
+            {isRetryMode ? 'Retake Full Quiz' : 'Retake Quiz'}
           </button>
           <button
             type="button"
             onClick={() => setShowSummary(false)}
-            className="px-4 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#2E3347] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F8FAFC] dark:hover:bg-[#1B1E2B] transition-colors"
+            className="px-3.5 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#2E3347] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F8FAFC] dark:hover:bg-[#1B1E2B] transition-colors"
           >
             Review Questions
           </button>
@@ -133,11 +257,11 @@ const QuizResponse: React.FC<{ data: QuizData | any }> = ({ data }) => {
             </svg>
           </span>
           <h3 className="text-sm font-semibold text-[#0F172A] dark:text-white">
-            Question {safeIndex + 1} of {questions.length}
+            {isRetryMode ? 'Weak Areas · ' : ''}Question {safeIndex + 1} of {activeQuestions.length}
           </h3>
         </div>
         <span className="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-[#F1F5F9] dark:bg-[#222536] text-[#0F172A] dark:text-[#F1F5F9]">
-          Score: {score}/{questions.length}
+          Score: {score}/{activeQuestions.length}
         </span>
       </div>
 
@@ -219,7 +343,7 @@ const QuizResponse: React.FC<{ data: QuizData | any }> = ({ data }) => {
           Previous
         </button>
 
-        {safeIndex === questions.length - 1 ? (
+        {safeIndex === activeQuestions.length - 1 ? (
           <button
             type="button"
             onClick={() => setShowSummary(true)}
@@ -230,7 +354,7 @@ const QuizResponse: React.FC<{ data: QuizData | any }> = ({ data }) => {
         ) : (
           <button
             type="button"
-            onClick={() => setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))}
+            onClick={() => setCurrentIndex((i) => Math.min(activeQuestions.length - 1, i + 1))}
             className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition-colors"
           >
             Next Question
