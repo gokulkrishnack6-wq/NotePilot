@@ -502,7 +502,8 @@ const FeatureWorkspace: React.FC = () => {
               {msg.role === 'user' ? (
                 <div className="max-w-xl px-4 py-3 rounded-2xl rounded-tr-sm bg-[#4F46E5] text-white text-sm leading-relaxed shadow-sm">
                   {typeof msg.content === 'string'
-                    ? msg.content.includes('Question:') && msg.content.includes('Context from "')
+                    ? msg.content.includes('Question:') &&
+                      (msg.content.includes('Context from "') || msg.content.includes('--- Page '))
                       ? msg.content.split('Question:').pop()?.trim() || msg.content
                       : msg.content.replace(/---\s*Page\s*\d+\s*---[\s\S]*?(?=\n\n|$)/g, '').trim() || msg.content
                     : JSON.stringify(msg.content)}
