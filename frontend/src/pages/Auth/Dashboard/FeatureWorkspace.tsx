@@ -60,9 +60,11 @@ const FeatureWorkspace: React.FC = () => {
 
   const deriveInitialTab = (): WorkspaceTab => {
     const qTab = searchParams.get('tab');
+    if (qTab === 'chat' || qTab === 'ask') return 'ask';
     if (qTab === 'summary' || qTab === 'flashcards' || qTab === 'quiz' || qTab === 'image') {
       return qTab;
     }
+    if (featureId === 'ask' || featureId === 'chat') return 'ask';
     if (featureId === 'summary' || featureId === 'flashcards' || featureId === 'quiz' || featureId === 'image') {
       return featureId;
     }
@@ -138,7 +140,9 @@ const FeatureWorkspace: React.FC = () => {
   }, [userId, docId]);
 
   useEffect(() => {
-    if (featureId === 'summary' || featureId === 'flashcards' || featureId === 'quiz' || featureId === 'image') {
+    if (featureId === 'ask' || featureId === 'chat') {
+      setActiveTab('ask');
+    } else if (featureId === 'summary' || featureId === 'flashcards' || featureId === 'quiz' || featureId === 'image') {
       setActiveTab(featureId);
     }
   }, [featureId]);
@@ -332,6 +336,7 @@ const FeatureWorkspace: React.FC = () => {
     { id: 'summary', label: 'Summary' },
     { id: 'flashcards', label: 'Flashcards' },
     { id: 'quiz', label: 'Quiz' },
+    { id: 'ask', label: 'AI Chat' },
     ...(activeTab === 'image' ? [{ id: 'image' as WorkspaceTab, label: 'Image' }] : []),
   ];
 

@@ -35,8 +35,7 @@ function App() {
             <Route element={<ProtectedRoute />}>
               <Route element={<AppLayout />}>
                 <Route path="/dashboard" element={<DashboardPage />} />
-                <Route path="/chat" element={<Navigate to="/dashboard" replace />} />
-                <Route path="/feature/ask" element={<Navigate to="/dashboard" replace />} />
+                <Route path="/chat" element={<Navigate to="/feature/ask" replace />} />
                 <Route path="/feature/:featureId" element={<FeatureWorkspace />} />
                 <Route path="/workspace" element={<FeatureWorkspace />} />
                 <Route path="/workspace/:docId" element={<FeatureWorkspace />} />

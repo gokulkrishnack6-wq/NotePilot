@@ -214,6 +214,18 @@ const AppLayout: React.FC = () => {
         />
       ),
     },
+    {
+      label: 'Chat with AI',
+      to: '/feature/ask',
+      active: location.pathname === '/feature/ask',
+      icon: (
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-5l-5 5v-5z"
+        />
+      ),
+    },
   ];
 
   const toolLinks = [
