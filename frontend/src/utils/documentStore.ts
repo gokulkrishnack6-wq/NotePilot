@@ -128,18 +128,22 @@ export const extractTextFromFile = async (file: File): Promise<{ text: string; p
         .join(' ');
       fullText += `\n--- Page ${i} ---\n${pageText}\n`;
     }
-    if (fullText.replace(/---\s*Page\s*\d+\s*---/g, '').trim().length >= 15) {
+    const plainBrowserText = fullText.replace(/---\s*Page\s*\d+\s*---/g, '').trim();
+    if (
+      plainBrowserText.length >= 50 &&
+      !plainBrowserText.includes('Text could not be automatically extracted')
+    ) {
       return { text: fullText.trim(), pageCount: pdf.numPages };
     }
   } catch (err) {
     console.warn('Browser PDF extraction failed, falling back to server extractor:', err);
   }
 
-  // 2) Fallback: server-side extraction using pdf-parse
+  // 2) Fallback: server-side extraction (pdf-parse + Gemini PDF vision inlineData for scanned PDFs)
   try {
     const { extractPdfText } = await import('../api');
     const { data } = await extractPdfText(file);
-    if (data?.data?.text && data.data.text.trim().length >= 15) {
+    if (data?.data?.text && data.data.text.trim().length > 0) {
       return { text: data.data.text.trim(), pageCount: data.data.pageCount || 1 };
     }
   } catch (serverErr: any) {
@@ -151,6 +155,6 @@ export const extractTextFromFile = async (file: File): Promise<{ text: string; p
   }
 
   throw new Error(
-    'No selectable text found in this PDF (it may be a scanned image PDF). Please paste text excerpts instead.'
+    'Could not read text from this PDF. Please paste study notes directly in the workspace.'
   );
 };

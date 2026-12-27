@@ -210,3 +210,111 @@ ${cleanedText.slice(0, 30000)}
     throw new Error(`Failed to summarize text: ${err?.message || 'Unknown error'}`);
   }
 };
+
+/**
+ * Summarizes a raw PDF buffer directly using Gemini's native PDF vision (inlineData).
+ * Ideal fallback for scanned or image-only PDFs where text extraction returns empty/short output.
+ */
+export const summarizePdfBuffer = async (
+  pdfBuffer: Buffer,
+  options: SummaryOptions = { length: 'medium', style: 'paragraph' }
+): Promise<SummaryResult> => {
+  if (!pdfBuffer || pdfBuffer.length === 0) {
+    throw new Error('Cannot summarize an empty PDF file.');
+  }
+
+  try {
+    const lengthInstructions = {
+      short: 'a concise 2–3 sentence overview',
+      medium: 'a clear 2–4 sentence overview followed by thorough key concepts',
+      long: 'a detailed 3–5 sentence overview covering all major sections thoroughly',
+    };
+
+    const styleInstructions = {
+      'bullet-points': 'Emphasize crisp, scannable bullet points.',
+      paragraph: 'Write the overview in clear, coherent prose paragraphs.',
+      outline: 'Structure the overview cleanly like a study outline.',
+    };
+
+    const systemInstruction: Part = {
+      text: [
+        'You are an expert academic tutor reading an uploaded PDF document directly (including scanned pages, diagrams, and text).',
+        'Always respond with valid JSON matching the requested schema.',
+        'Include: (1) a concise Overview (2–4 sentences), (2) 5–8 Key Points/Concepts, and (3) Important Terms & Definitions when present.',
+        'Never invent facts that are not supported by the PDF.',
+      ].join(' '),
+    };
+
+    const prompt = `
+Read the attached PDF carefully and summarize it with ${lengthInstructions[options.length]}.
+${styleInstructions[options.style]}
+
+Return a JSON object with:
+- "summary": A concise, student-friendly Overview (2–4 sentences, plain text or clean markdown).
+- "keyPoints": An array of 5–8 concise key points/concepts directly from the PDF.
+- "importantTerms": An array of objects {"term": "...", "definition": "..."} for key terms found in the PDF (empty array if none).
+`.trim();
+
+    const generationConfig: GenerationConfig = {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT' as any,
+        properties: {
+          summary: { type: 'STRING' as any },
+          keyPoints: { type: 'ARRAY' as any, items: { type: 'STRING' as any } },
+          importantTerms: {
+            type: 'ARRAY' as any,
+            items: {
+              type: 'OBJECT' as any,
+              properties: {
+                term: { type: 'STRING' as any },
+                definition: { type: 'STRING' as any },
+              },
+              required: ['term', 'definition'],
+            },
+          },
+        },
+        required: ['summary', 'keyPoints'],
+      },
+    };
+
+    const pdfPart: Part = {
+      inlineData: {
+        data: pdfBuffer.toString('base64'),
+        mimeType: 'application/pdf',
+      },
+    };
+
+    const { result } = await generateContentWithFallback([pdfPart, prompt], {
+      modelParams: {
+        systemInstruction,
+        generationConfig,
+      },
+    });
+
+    const responseText = result.response.text();
+    if (!responseText) {
+      throw new Error('No response from Gemini API for PDF vision request');
+    }
+
+    const parsed = parseSummaryResponse(responseText);
+    const approxWords = [
+      parsed.summary,
+      ...parsed.keyPoints,
+      ...parsed.importantTerms.map((t) => `${t.term} ${t.definition}`),
+    ]
+      .join(' ')
+      .split(/\s+/)
+      .filter(Boolean).length;
+
+    return {
+      summary: parsed.summary,
+      keyPoints: parsed.keyPoints,
+      importantTerms: parsed.importantTerms,
+      wordCount: approxWords,
+    };
+  } catch (err: any) {
+    console.error('Gemini PDF vision summarize error:', err?.status, err?.message, err);
+    throw new Error(`Failed to summarize PDF with Gemini vision: ${err?.message || 'Unknown error'}`);
+  }
+};

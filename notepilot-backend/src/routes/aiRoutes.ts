@@ -8,7 +8,7 @@ import { supabase } from '../config/db';
 import { DEFAULT_USER_SUBSCRIPTION } from '../models/User';
 
 import { generateQuiz } from '../utils/generateQuiz';
-import { summarizeText } from '../utils/summarizeText';
+import { summarizeText, summarizePdfBuffer } from '../utils/summarizeText';
 import { generateImage } from '../utils/generateImage';
 import { generateFlashcards } from '../utils/flashcards';
 
@@ -38,25 +38,120 @@ router.post('/extract-pdf', pdfUpload.single('file'), async (req: AuthRequest, r
     const parsed = await pdfParse(req.file.buffer);
     const extracted = (parsed.text || '').trim();
 
-    if (!extracted || extracted.length < 15) {
-      return res.status(422).json({
-        error:
-          'No selectable text found in this PDF (it may be a scanned image PDF). Please paste text excerpts instead.',
+    // Fast path for normal text-based PDFs
+    if (extracted.length >= 50) {
+      return res.json({
+        success: true,
+        data: {
+          text: extracted,
+          pageCount: parsed.numpages || 1,
+          wordCount: extracted.split(/\s+/).filter(Boolean).length,
+          extractedVia: 'pdf-parse',
+        },
       });
+    }
+
+    // Fallback: scanned / image-only PDF → send raw PDF bytes directly to Gemini vision
+    console.log(
+      `PDF text extraction yielded only ${extracted.length} chars; falling back to Gemini PDF vision...`
+    );
+    const visionResult = await summarizePdfBuffer(req.file.buffer, {
+      length: 'long',
+      style: 'outline',
+    });
+
+    const formattedNotes = [
+      visionResult.summary,
+      visionResult.keyPoints.length > 0
+        ? `\nKey Points:\n${visionResult.keyPoints.map((p) => `- ${p}`).join('\n')}`
+        : '',
+      visionResult.importantTerms.length > 0
+        ? `\nImportant Terms:\n${visionResult.importantTerms
+            .map((t) => (t.definition ? `- ${t.term}: ${t.definition}` : `- ${t.term}`))
+            .join('\n')}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    return res.json({
+      success: true,
+      data: {
+        text: formattedNotes,
+        pageCount: parsed.numpages || 1,
+        wordCount: formattedNotes.split(/\s+/).filter(Boolean).length,
+        extractedVia: 'gemini-vision',
+      },
+    });
+  } catch (error: any) {
+    console.error('Server PDF extract error:', error?.status, error?.message, error);
+    return res.status(500).json({
+      error: `Failed to extract text from PDF: ${error?.message || 'Unknown error'}`,
+    });
+  }
+});
+
+/**
+ * @route   POST /api/ai/summary-pdf
+ * @desc    Summarize a raw PDF file directly using Gemini PDF vision (inlineData)
+ * @access  Private
+ */
+router.post('/summary-pdf', pdfUpload.single('file'), async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ error: 'No PDF file uploaded.' });
+    }
+
+    const type = (req.body?.type as string) || 'paragraph';
+    const style: 'paragraph' | 'bullet-points' | 'outline' =
+      type === 'keypoints' || type === 'bullets' ? 'bullet-points' : 'paragraph';
+
+    const result = await summarizePdfBuffer(req.file.buffer, {
+      length: 'medium',
+      style,
+    });
+
+    const userId = req.user!.id;
+    let savedChatId: string | undefined;
+
+    try {
+      const { data: chat, error: chatErr } = await supabase
+        .from('chats')
+        .insert({
+          user_id: userId,
+          type: 'summary',
+          input: { text: req.file.originalname, type },
+          output: { text: result.summary },
+          metadata: { model: 'gemini-3.8-flash', mode: 'pdf-vision' },
+          tags: [],
+          is_bookmarked: false,
+        })
+        .select('id')
+        .single();
+
+      if (chatErr) {
+        console.error('Supabase chats insert error (summary-pdf):', chatErr.code, chatErr.message, chatErr);
+      } else {
+        savedChatId = chat?.id;
+      }
+    } catch (dbErr: any) {
+      console.error('Unexpected Supabase error saving summary-pdf chat:', dbErr?.code, dbErr?.message, dbErr);
     }
 
     return res.json({
       success: true,
       data: {
-        text: extracted,
-        pageCount: parsed.numpages || 1,
-        wordCount: extracted.split(/\s+/).filter(Boolean).length,
+        summary: result.summary,
+        keyPoints: result.keyPoints,
+        importantTerms: result.importantTerms,
+        originalWordCount: result.wordCount,
+        ...(savedChatId ? { chatId: savedChatId } : {}),
       },
     });
   } catch (error: any) {
-    console.error('Server PDF extract error:', error?.message, error);
+    console.error('Error creating PDF vision summary:', error?.status, error?.message, error);
     return res.status(500).json({
-      error: `Failed to extract text from PDF: ${error?.message || 'Unknown error'}`,
+      error: error?.message || 'Failed to summarize PDF with Gemini vision',
     });
   }
 });

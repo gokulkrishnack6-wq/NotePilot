@@ -1,5 +1,5 @@
 import genAI from '../config/gemini';
-import { GenerateContentResult, ModelParams } from '@google/generative-ai';
+import { GenerateContentResult, ModelParams, Part } from '@google/generative-ai';
 
 export const DEFAULT_GEMINI_MODELS = [
   'gemini-3.8-flash',
@@ -60,7 +60,7 @@ const isModelNotFoundError = (error: any): boolean => {
  * and automatic fallback across `DEFAULT_GEMINI_MODELS`.
  */
 export const generateContentWithFallback = async (
-  prompt: string,
+  prompt: string | Array<string | Part>,
   options: GenerateWithFallbackOptions = {}
 ): Promise<GenerateWithFallbackResult> => {
   const {
