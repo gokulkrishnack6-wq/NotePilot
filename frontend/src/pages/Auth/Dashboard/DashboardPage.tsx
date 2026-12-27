@@ -18,13 +18,18 @@ const DashboardPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [documents, setDocuments] = useState<StudyDocument[]>(() => loadDocuments());
+  const userId = auth?.user?.id;
+  const [documents, setDocuments] = useState<StudyDocument[]>(() => loadDocuments(userId));
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
 
   const firstName = auth?.user?.profile?.firstName || auth?.user?.username || 'Student';
+
+  useEffect(() => {
+    setDocuments(loadDocuments(userId));
+  }, [userId]);
 
   useEffect(() => {
     if (searchParams.get('upload') === '1' && fileInputRef.current) {
@@ -68,7 +73,7 @@ const DashboardPage: React.FC = () => {
         updatedAt: new Date().toISOString(),
         tag: lower.endsWith('.pdf') ? 'PDF' : 'Notes',
       };
-      const updated = addDocument(newDoc);
+      const updated = addDocument(newDoc, userId);
       setDocuments(updated);
       toast.success(`"${newDoc.title}" added to your library!`);
     } catch (err) {
@@ -88,7 +93,7 @@ const DashboardPage: React.FC = () => {
 
   const handleDelete = (e: React.MouseEvent, id: string, title: string) => {
     e.stopPropagation();
-    const updated = deleteDocumentById(id);
+    const updated = deleteDocumentById(id, userId);
     setDocuments(updated);
     toast.success(`Deleted "${title}"`);
   };
@@ -234,11 +239,36 @@ const DashboardPage: React.FC = () => {
 
         {/* Documents Grid / List */}
         {filteredDocs.length === 0 ? (
-          <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] p-12 text-center">
-            <p className="text-sm font-semibold text-[#0F172A] dark:text-white">No matching documents</p>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-              {searchQuery ? 'Try a different search term or clear your filter.' : 'Upload your first PDF above to get started.'}
-            </p>
+          <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] p-12 text-center space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-[#EEF2FF] dark:bg-[#312E81]/60 text-[#4F46E5] dark:text-[#A5B4FC] flex items-center justify-center">
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+              </svg>
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-[#0F172A] dark:text-white">
+                {searchQuery ? 'No matching documents' : 'No documents yet'}
+              </p>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1 max-w-md mx-auto">
+                {searchQuery
+                  ? 'Try a different search term or clear your filter.'
+                  : 'No documents yet. Upload your first PDF to generate summaries, flashcards, and quizzes.'}
+              </p>
+            </div>
+            {!searchQuery && (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploading}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-60"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                </svg>
+                Upload your first PDF
+              </button>
+            )}
           </div>
         ) : viewMode === 'grid' ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

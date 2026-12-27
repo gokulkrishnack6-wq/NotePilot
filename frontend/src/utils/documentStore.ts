@@ -10,94 +10,12 @@ export interface StudyDocument {
   tag?: string;
 }
 
-const STORAGE_KEY = 'notepilot_documents_v1';
+const LEGACY_STORAGE_KEY = 'notepilot_documents_v1';
 
-const SAMPLE_DOCUMENTS: StudyDocument[] = [
-  {
-    id: 'sample-cellular-respiration',
-    title: 'Cellular Respiration & ATP Synthesis',
-    fileName: 'bio101-cellular-respiration.pdf',
-    fileType: 'pdf',
-    fileSize: '2.4 MB',
-    pageCount: 14,
-    tag: 'Biology',
-    updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 3).toISOString(),
-    content: `Cellular Respiration Overview
-
-Cellular respiration is the set of metabolic reactions and processes that take place in the cells of organisms to convert biochemical energy from nutrients into adenosine triphosphate (ATP), and then release waste products.
-
-1. Glycolysis (Cytoplasm)
-Glycolysis breaks down one 6-carbon glucose molecule into two 3-carbon pyruvate molecules. It occurs in the cytoplasm and does not require oxygen (anaerobic). Net yield per glucose: 2 ATP and 2 NADH.
-
-2. Pyruvate Oxidation & Citric Acid Cycle (Mitochondrial Matrix)
-Pyruvate is converted into Acetyl-CoA, releasing CO2 and producing NADH. Acetyl-CoA enters the Citric Acid (Krebs) Cycle, which completes the oxidation of glucose to CO2. Net yield per glucose (2 turns): 2 ATP, 6 NADH, and 2 FADH2.
-
-3. Oxidative Phosphorylation (Inner Mitochondrial Membrane)
-Electrons carried by NADH and FADH2 pass through the electron transport chain (ETC), pumping protons (H+) into the intermembrane space to establish an electrochemical gradient. ATP synthase uses this proton motive force (chemiosmosis) to synthesize approximately 28-32 ATP. Oxygen acts as the final electron acceptor, combining with protons and electrons to form water (H2O).
-
-Total Theoretical Yield: ~30-32 ATP per glucose molecule in eukaryotic cells.`,
-  },
-  {
-    id: 'sample-linear-algebra',
-    title: 'Eigenvalues, Eigenvectors & Matrix Diagonalization',
-    fileName: 'math204-linear-algebra-ch6.pdf',
-    fileType: 'pdf',
-    fileSize: '1.8 MB',
-    pageCount: 9,
-    tag: 'Mathematics',
-    updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
-    content: `Eigenvalues and Eigenvectors
-
-For a square n x n matrix A, a nonzero vector v is an eigenvector of A if multiplying A by v only scales v by a scalar factor lambda:
-A * v = lambda * v
-
-The scalar lambda is called the eigenvalue corresponding to v.
-
-Finding Eigenvalues (Characteristic Equation):
-det(A - lambda * I) = 0
-
-Properties:
-- The sum of the eigenvalues (with algebraic multiplicity) equals the trace of A (sum of diagonal entries).
-- The product of the eigenvalues equals the determinant of A.
-- A matrix is invertible if and only if 0 is not an eigenvalue.
-- Symmetric real matrices always have real eigenvalues and orthogonal eigenvectors for distinct eigenvalues.
-
-Diagonalization:
-A square matrix A is diagonalizable if there exists an invertible matrix P and a diagonal matrix D such that A = P * D * P^(-1), where columns of P are eigenvectors and diagonal entries of D are the matching eigenvalues.`,
-  },
-  {
-    id: 'sample-operating-systems',
-    title: 'OS Scheduling Algorithms & Deadlocks',
-    fileName: 'cs302-os-scheduling-notes.txt',
-    fileType: 'txt',
-    fileSize: '640 KB',
-    pageCount: 6,
-    tag: 'Computer Science',
-    updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString(),
-    content: `CPU Scheduling & Deadlock Fundamentals
-
-CPU Scheduling Criteria:
-- CPU Utilization: keep the CPU as busy as possible.
-- Throughput: number of processes completed per unit time.
-- Turnaround Time: total time from submission to completion.
-- Waiting Time: time spent waiting in the ready queue.
-- Response Time: time from submission until the first response is produced.
-
-Common Algorithms:
-1. First-Come, First-Served (FCFS): non-preemptive, simple, prone to the convoy effect.
-2. Shortest Job First (SJF): optimal average waiting time, risks starvation for long jobs.
-3. Round Robin (RR): preemptive with a fixed time quantum q; fair for time-sharing systems.
-4. Priority Scheduling: executes highest priority first; aging prevents starvation.
-
-Deadlock — Four Necessary Coffman Conditions:
-1. Mutual Exclusion
-2. Hold and Wait
-3. No Preemption
-4. Circular Wait
-
-Breaking any one condition prevents deadlocks.`,
-  },
-];
+const getStorageKey = (userId?: string): string | null => {
+  if (!userId) return null;
+  return `notepilot_documents_${userId}`;
+};
 
 export const formatFileSize = (bytes: number): string => {
   if (bytes < 1024) return `${bytes} B`;
@@ -117,44 +35,57 @@ export const formatRelativeTime = (iso: string): string => {
   return new Date(iso).toLocaleDateString();
 };
 
-export const loadDocuments = (): StudyDocument[] => {
+export const loadDocuments = (userId?: string): StudyDocument[] => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(SAMPLE_DOCUMENTS));
-      return SAMPLE_DOCUMENTS;
+    // Remove legacy global demo key if it exists from earlier versions
+    if (localStorage.getItem(LEGACY_STORAGE_KEY) !== null) {
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
     }
+
+    const key = getStorageKey(userId);
+    if (!key) return [];
+
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : SAMPLE_DOCUMENTS;
+    if (!Array.isArray(parsed)) return [];
+
+    // Filter out any legacy sample documents
+    return parsed.filter(
+      (doc: StudyDocument) => doc && typeof doc.id === 'string' && !doc.id.startsWith('sample-')
+    );
   } catch {
-    return SAMPLE_DOCUMENTS;
+    return [];
   }
 };
 
-export const saveDocuments = (docs: StudyDocument[]): void => {
+export const saveDocuments = (docs: StudyDocument[], userId?: string): void => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(docs));
+    const key = getStorageKey(userId);
+    if (!key) return;
+    localStorage.setItem(key, JSON.stringify(docs));
   } catch (err) {
     console.warn('Could not persist documents to localStorage:', err);
   }
 };
 
-export const addDocument = (doc: StudyDocument): StudyDocument[] => {
-  const existing = loadDocuments();
+export const addDocument = (doc: StudyDocument, userId?: string): StudyDocument[] => {
+  const existing = loadDocuments(userId);
   const next = [doc, ...existing];
-  saveDocuments(next);
+  saveDocuments(next, userId);
   return next;
 };
 
-export const deleteDocumentById = (id: string): StudyDocument[] => {
-  const existing = loadDocuments();
+export const deleteDocumentById = (id: string, userId?: string): StudyDocument[] => {
+  const existing = loadDocuments(userId);
   const next = existing.filter((d) => d.id !== id);
-  saveDocuments(next);
+  saveDocuments(next, userId);
   return next;
 };
 
-export const getDocumentById = (id: string): StudyDocument | undefined => {
-  return loadDocuments().find((d) => d.id === id);
+export const getDocumentById = (id: string, userId?: string): StudyDocument | undefined => {
+  return loadDocuments(userId).find((d) => d.id === id);
 };
 
 export const extractTextFromFile = async (file: File): Promise<{ text: string; pageCount: number }> => {

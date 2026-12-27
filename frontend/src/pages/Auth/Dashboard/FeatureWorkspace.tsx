@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import toast from 'react-hot-toast';
 import type { Message, Difficulty } from '../../../types';
 import * as api from '../../../api';
 import { loadDocuments, type StudyDocument } from '../../../utils/documentStore';
+import { AuthContext } from '../../../context/AuthContext';
 
 import SummaryResponse from '../../../components/features/SummaryResponse';
 import QuizResponse from '../../../components/features/QuizResponse';
@@ -21,13 +22,23 @@ const STARTER_PROMPTS = [
 const FeatureWorkspace: React.FC = () => {
   const { featureId, docId } = useParams<{ featureId?: string; docId?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
+  const auth = useContext(AuthContext);
+  const userId = auth?.user?.id;
 
-  const [allDocs] = useState<StudyDocument[]>(() => loadDocuments());
+  const [allDocs, setAllDocs] = useState<StudyDocument[]>(() => loadDocuments(userId));
   const initialDoc =
     (docId && allDocs.find((d) => d.id === docId)) || allDocs[0] || undefined;
 
   const [activeDocId, setActiveDocId] = useState<string>(initialDoc?.id || '');
   const [sourceText, setSourceText] = useState<string>(initialDoc?.content || '');
+
+  useEffect(() => {
+    const userDocs = loadDocuments(userId);
+    setAllDocs(userDocs);
+    const match = (docId && userDocs.find((d) => d.id === docId)) || userDocs[0];
+    setActiveDocId(match?.id || '');
+    setSourceText(match?.content || '');
+  }, [userId, docId]);
 
   const deriveInitialTab = (): WorkspaceTab => {
     const qTab = searchParams.get('tab') as WorkspaceTab | null;
