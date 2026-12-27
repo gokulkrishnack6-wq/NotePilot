@@ -87,9 +87,9 @@ router.post('/summary', async (req: AuthRequest, res: Response) => {
         chatId: chat.id
       }
     });
-  } catch (error) {
-    console.error('Error creating summary:', error);
-    res.status(500).json({ error: 'Failed to create summary' });
+  } catch (error: any) {
+    console.error('Error creating summary:', error?.status, error?.message, error);
+    res.status(500).json({ error: error?.message || 'Failed to create summary' });
   }
 });
 

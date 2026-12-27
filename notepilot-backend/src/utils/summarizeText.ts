@@ -25,6 +25,11 @@ export const summarizeText = async (
   text: string,
   options: SummaryOptions = { length: 'medium', style: 'paragraph' }
 ): Promise<SummaryResult> => {
+  const cleanedText = typeof text === 'string' ? text.trim() : '';
+  if (!cleanedText) {
+    throw new Error('Cannot summarize empty text. Please provide some notes or document content.');
+  }
+
   try {
     const lengthInstructions = {
       short: 'in 2-3 concise sentences',
@@ -57,7 +62,7 @@ export const summarizeText = async (
 
       Text to summarize:
       ---
-      ${text}
+      ${cleanedText}
       ---
     `;
 
@@ -87,18 +92,19 @@ export const summarizeText = async (
       throw new Error('No response from Gemini API');
     }
     
-    // 5. Parse the response and construct the final object.
-    const aiResult = JSON.parse(responseText);
+    // 5. Parse the response (strip optional markdown fences) and construct the final object.
+    const rawJson = responseText.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    const aiResult = JSON.parse(rawJson);
 
     return {
       summary: aiResult.summary,
-      keyPoints: aiResult.keyPoints,
-      wordCount: text.trim().split(/\s+/).length, // Calculate word count from original text
+      keyPoints: Array.isArray(aiResult.keyPoints) ? aiResult.keyPoints : [],
+      wordCount: cleanedText.split(/\s+/).length, // Calculate word count from original text
     };
 
-  } catch (error) {
-    console.error('Error summarizing text with Gemini:', error);
-    throw new Error('Failed to summarize text. Please check the content and try again.');
+  } catch (err: any) {
+    console.error('Gemini summarize error:', err?.status, err?.message, err);
+    throw new Error(`Failed to summarize text: ${err?.message || 'Unknown error'}`);
   }
 };
 
