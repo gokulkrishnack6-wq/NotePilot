@@ -1,21 +1,37 @@
 import genAI from '../config/gemini';
 import { GenerateContentResult, ModelParams, Part } from '@google/generative-ai';
 
+// Active, fast Flash models only (removed retired gemini-2.0-flash to avoid wasted 404 round-trips)
 export const DEFAULT_GEMINI_MODELS = [
   'gemini-3.8-flash',
   'gemini-2.5-flash',
-  'gemini-2.0-flash',
 ] as const;
+
+export const MAX_PROMPT_CHARS = 12000;
+
+export const cleanAndTruncateText = (text: string, maxChars: number = MAX_PROMPT_CHARS): string => {
+  const normalized = (text || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (normalized.length <= maxChars) return normalized;
+  return normalized.slice(0, maxChars);
+};
 
 export interface GenerateWithFallbackOptions {
   /** Additional model params (systemInstruction, generationConfig, etc.) */
   modelParams?: Omit<ModelParams, 'model'>;
   /** Ordered list of models to try */
   models?: readonly string[];
-  /** Number of retries per model on 503/429 errors */
+  /** Number of retries per model on 503/429 errors (default: 1 for fast failover) */
   maxRetries?: number;
-  /** Initial backoff delay in ms (doubles each retry: 1000ms, 2000ms, ...) */
+  /** Initial backoff delay in ms (default: 500ms) */
   initialDelayMs?: number;
+  /** Per-request timeout in ms (default: 15000ms) */
+  timeoutMs?: number;
+  /** Default maxOutputTokens when not explicitly set in modelParams.generationConfig */
+  maxOutputTokens?: number;
 }
 
 export interface GenerateWithFallbackResult {
@@ -24,6 +40,20 @@ export interface GenerateWithFallbackResult {
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const withTimeout = <T>(promise: Promise<T>, ms: number, modelName: string): Promise<T> => {
+  let timer: NodeJS.Timeout | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const err: any = new Error(`Gemini request timed out after ${ms}ms (${modelName})`);
+      err.status = 503;
+      reject(err);
+    }, ms);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+};
 
 const getStatusCode = (error: any): number | undefined => {
   if (typeof error?.status === 'number') return error.status;
@@ -44,7 +74,8 @@ const isRetryableError = (error: any): boolean => {
     msg.includes('overloaded') ||
     msg.includes('too many requests') ||
     msg.includes('resource_exhausted') ||
-    msg.includes('rate limit')
+    msg.includes('rate limit') ||
+    msg.includes('timed out')
   );
 };
 
@@ -56,8 +87,8 @@ const isModelNotFoundError = (error: any): boolean => {
 };
 
 /**
- * Calls Gemini `generateContent` with exponential-backoff retries on 503/429
- * and automatic fallback across `DEFAULT_GEMINI_MODELS`.
+ * Calls Gemini `generateContent` with tight timeout, fast retry (500ms) on 503/429,
+ * speed-optimized generation defaults, and automatic fallback across active Flash models.
  */
 export const generateContentWithFallback = async (
   prompt: string | Array<string | Part>,
@@ -66,9 +97,17 @@ export const generateContentWithFallback = async (
   const {
     modelParams = {},
     models = DEFAULT_GEMINI_MODELS,
-    maxRetries = 2,
-    initialDelayMs = 1000,
+    maxRetries = 1,
+    initialDelayMs = 500,
+    timeoutMs = 15000,
+    maxOutputTokens = 1024,
   } = options;
+
+  const mergedGenerationConfig = {
+    temperature: 0.3,
+    maxOutputTokens,
+    ...(modelParams.generationConfig || {}),
+  };
 
   let lastError: unknown;
 
@@ -76,12 +115,13 @@ export const generateContentWithFallback = async (
     const modelName = models[m];
     const model = genAI.getGenerativeModel({
       ...modelParams,
+      generationConfig: mergedGenerationConfig,
       model: modelName,
     });
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
-        const result = await model.generateContent(prompt);
+        const result = await withTimeout(model.generateContent(prompt), timeoutMs, modelName);
         if (m > 0 || attempt > 0) {
           console.log(
             `Gemini succeeded with model "${modelName}" (attempt ${attempt + 1}/${maxRetries + 1})`
@@ -95,13 +135,13 @@ export const generateContentWithFallback = async (
 
         if (notFound) {
           console.warn(`Gemini model "${modelName}" unavailable (404), trying next fallback model...`);
-          break; // Immediately move to next model
+          break;
         }
 
         if (retryable && attempt < maxRetries) {
           const delayMs = initialDelayMs * Math.pow(2, attempt);
           console.warn(
-            `Gemini "${modelName}" returned transient error (attempt ${attempt + 1}/${maxRetries + 1}). Retrying in ${delayMs}ms...`
+            `Gemini "${modelName}" transient error (attempt ${attempt + 1}/${maxRetries + 1}). Retrying in ${delayMs}ms...`
           );
           await sleep(delayMs);
           continue;
@@ -111,7 +151,7 @@ export const generateContentWithFallback = async (
           console.warn(
             `Gemini "${modelName}" exhausted retries. Falling back to "${models[m + 1]}"...`
           );
-          break; // Move to next fallback model
+          break;
         }
 
         throw error;

@@ -473,15 +473,39 @@ const FeatureWorkspace: React.FC = () => {
 
           {isLoading && (
             <div className="flex justify-start np-fade-in">
-              <div className="px-4 py-3.5 rounded-2xl rounded-tl-sm bg-white dark:bg-[#161822] border border-[#E5E7EB] dark:border-[#2E3347] flex items-center gap-2.5 shadow-sm">
-                <span className="flex gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-bounce" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-bounce [animation-delay:120ms]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-bounce [animation-delay:240ms]" />
-                </span>
-                <span className="text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">
-                  NotePilot is thinking…
-                </span>
+              <div className="w-full max-w-2xl p-5 rounded-2xl rounded-tl-sm bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1F2937] np-card space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-6 h-6 rounded-lg bg-[#EEF2FF] dark:bg-[#312E81]/60 flex items-center justify-center">
+                      <span className="w-3 h-3 rounded-full border-2 border-[#4F46E5]/30 border-t-[#4F46E5] animate-spin" />
+                    </span>
+                    <span className="text-xs font-semibold text-[#4F46E5] dark:text-[#A5B4FC]">
+                      Generating{' '}
+                      {activeTab === 'summary'
+                        ? 'summary'
+                        : activeTab === 'flashcards'
+                        ? 'flashcards'
+                        : activeTab === 'quiz'
+                        ? 'quiz'
+                        : 'answer'}{' '}
+                      with AI…
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-mono text-[#9CA3AF]">Fast Flash</span>
+                </div>
+
+                {/* Shimmer skeleton tailored to output type */}
+                <div className="space-y-2.5 animate-pulse">
+                  <div className="h-3 w-3/4 rounded-full bg-[#F3F4F6] dark:bg-[#1F2937]" />
+                  <div className="h-3 w-full rounded-full bg-[#F3F4F6] dark:bg-[#1F2937]" />
+                  <div className="h-3 w-5/6 rounded-full bg-[#F3F4F6] dark:bg-[#1F2937]" />
+                  {activeTab !== 'ask' && (
+                    <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="h-12 rounded-xl bg-[#F5F6FF] dark:bg-[#1F2937]/70" />
+                      <div className="h-12 rounded-xl bg-[#F5F6FF] dark:bg-[#1F2937]/70" />
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}

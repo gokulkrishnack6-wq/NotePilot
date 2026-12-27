@@ -1,4 +1,4 @@
-import { generateContentWithFallback } from './geminiClient';
+import { generateContentWithFallback, cleanAndTruncateText } from './geminiClient';
 import { GenerationConfig, Part } from '@google/generative-ai';
 
 // Interface for a single quiz question
@@ -31,7 +31,7 @@ export const generateQuiz = async (
   try {
     // 1. Define the system instruction to set the AI's role.
     const systemInstruction: Part = {
-      text: "You are an expert quiz generator. Create educational quizzes that test comprehension and critical thinking. Your response must be in JSON format.",
+      text: 'Quiz generator. Respond ONLY with valid JSON. Be concise and test understanding — no filler text.',
     };
 
     // 2. Create a specific prompt for the user's request.
@@ -41,7 +41,7 @@ export const generateQuiz = async (
 
       Content:
       ---
-      ${content}
+      ${cleanAndTruncateText(content, 12000)}
       ---
 
       Requirements:
@@ -71,6 +71,7 @@ export const generateQuiz = async (
 
     // 4. Call the API with retry and model fallback.
     const { result } = await generateContentWithFallback(prompt, {
+      maxOutputTokens: 1500,
       modelParams: {
         systemInstruction,
         generationConfig,

@@ -3,7 +3,7 @@ import multer from 'multer';
 import pdfParse from 'pdf-parse';
 import { AuthRequest, authenticateToken } from '../middlewares/authMiddleware';
 import { simpleRateLimiter } from '../middlewares/rateLimiter';
-import { generateContentWithFallback } from '../utils/geminiClient';
+import { generateContentWithFallback, cleanAndTruncateText } from '../utils/geminiClient';
 import { supabase } from '../config/db';
 import { DEFAULT_USER_SUBSCRIPTION } from '../models/User';
 
@@ -114,29 +114,26 @@ router.post('/summary-pdf', pdfUpload.single('file'), async (req: AuthRequest, r
     const userId = req.user!.id;
     let savedChatId: string | undefined;
 
-    try {
-      const { data: chat, error: chatErr } = await supabase
-        .from('chats')
-        .insert({
-          user_id: userId,
-          type: 'summary',
-          input: { text: req.file.originalname, type },
-          output: { text: result.summary },
-          metadata: { model: 'gemini-3.8-flash', mode: 'pdf-vision' },
-          tags: [],
-          is_bookmarked: false,
-        })
-        .select('id')
-        .single();
-
-      if (chatErr) {
-        console.error('Supabase chats insert error (summary-pdf):', chatErr.code, chatErr.message, chatErr);
-      } else {
-        savedChatId = chat?.id;
-      }
-    } catch (dbErr: any) {
-      console.error('Unexpected Supabase error saving summary-pdf chat:', dbErr?.code, dbErr?.message, dbErr);
-    }
+    // Fire-and-forget Supabase insert so the HTTP response returns immediately
+    void Promise.resolve(
+      supabase.from('chats').insert({
+        user_id: userId,
+        type: 'summary',
+        input: { text: req.file.originalname, type },
+        output: { text: result.summary },
+        metadata: { model: 'gemini-3.8-flash', mode: 'pdf-vision' },
+        tags: [],
+        is_bookmarked: false,
+      })
+    )
+      .then(({ error: chatErr }) => {
+        if (chatErr) {
+          console.error('Supabase chats insert error (summary-pdf):', chatErr.code, chatErr.message);
+        }
+      })
+      .catch((dbErr: any) => {
+        console.error('Unexpected Supabase error saving summary-pdf chat:', dbErr?.message);
+      });
 
     return res.json({
       success: true,
@@ -145,7 +142,6 @@ router.post('/summary-pdf', pdfUpload.single('file'), async (req: AuthRequest, r
         keyPoints: result.keyPoints,
         importantTerms: result.importantTerms,
         originalWordCount: result.wordCount,
-        ...(savedChatId ? { chatId: savedChatId } : {}),
       },
     });
   } catch (error: any) {
@@ -169,7 +165,15 @@ router.post('/ask', async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: "The 'question' field is required and must be a string." });
     }
 
-    const { result } = await generateContentWithFallback(question);
+    const trimmedQuestion = cleanAndTruncateText(question, 12000);
+    const { result } = await generateContentWithFallback(trimmedQuestion, {
+      maxOutputTokens: 1024,
+      modelParams: {
+        systemInstruction: {
+          text: 'Helpful AI study tutor. Be clear, concise, and direct in Markdown — no filler intro or outro.',
+        },
+      },
+    });
 
     res.json({ success: true, data: result.response.text() });
   } catch (error) {
@@ -207,30 +211,26 @@ router.post('/summary', async (req: AuthRequest, res: Response) => {
     const userId = req.user!.id;
     let savedChatId: string | undefined;
 
-    // Persist chat history without failing the summary response if Supabase schema lags
-    try {
-      const { data: chat, error: chatErr } = await supabase
-        .from('chats')
-        .insert({
-          user_id: userId,
-          type: 'summary',
-          input: { text, type },
-          output: { text: result.summary },
-          metadata: { model: 'gemini-3.8-flash' },
-          tags: [],
-          is_bookmarked: false
-        })
-        .select('id')
-        .single();
-
-      if (chatErr) {
-        console.error('Supabase chats insert error (summary):', chatErr.code, chatErr.message, chatErr);
-      } else {
-        savedChatId = chat?.id;
-      }
-    } catch (dbErr: any) {
-      console.error('Unexpected Supabase error saving summary chat:', dbErr?.code, dbErr?.message, dbErr);
-    }
+    // Fire-and-forget Supabase insert so the summary returns to the user immediately
+    void Promise.resolve(
+      supabase.from('chats').insert({
+        user_id: userId,
+        type: 'summary',
+        input: { text: cleanAndTruncateText(text, 12000), type },
+        output: { text: result.summary },
+        metadata: { model: 'gemini-3.8-flash' },
+        tags: [],
+        is_bookmarked: false,
+      })
+    )
+      .then(({ error: chatErr }) => {
+        if (chatErr) {
+          console.error('Supabase chats insert error (summary):', chatErr.code, chatErr.message);
+        }
+      })
+      .catch((dbErr: any) => {
+        console.error('Unexpected Supabase error saving summary chat:', dbErr?.message);
+      });
 
     res.json({
       success: true,
@@ -239,8 +239,7 @@ router.post('/summary', async (req: AuthRequest, res: Response) => {
         keyPoints: result.keyPoints,
         importantTerms: result.importantTerms,
         originalWordCount: result.wordCount,
-        ...(savedChatId ? { chatId: savedChatId } : {})
-      }
+      },
     });
   } catch (error: any) {
     console.error('Error creating summary:', error?.status, error?.message, error);
@@ -263,31 +262,32 @@ router.post('/quiz', async (req: AuthRequest, res: Response) => {
     const userId = req.user!.id;
     const questions = await generateQuiz(content, { numberOfQuestions, difficulty, questionType });
 
-    const { data: chat, error: chatErr } = await supabase
-      .from('chats')
-      .insert({
+    void Promise.resolve(
+      supabase.from('chats').insert({
         user_id: userId,
         type: 'quiz',
-        input: { text: content, numberOfQuestions, difficulty, questionType },
+        input: { text: cleanAndTruncateText(content, 12000), numberOfQuestions, difficulty, questionType },
         output: { quiz: { questions } },
         metadata: { model: 'gemini-3.8-flash' },
         tags: [],
-        is_bookmarked: false
+        is_bookmarked: false,
       })
-      .select('id')
-      .single();
-
-    if (chatErr || !chat) {
-      throw chatErr || new Error('Failed to save quiz chat');
-    }
+    )
+      .then(({ error: chatErr }) => {
+        if (chatErr) {
+          console.error('Supabase chats insert error (quiz):', chatErr.code, chatErr.message);
+        }
+      })
+      .catch((dbErr: any) => {
+        console.error('Unexpected Supabase error saving quiz chat:', dbErr?.message);
+      });
 
     res.json({
       success: true,
       data: {
         quiz: questions,
-        chatId: chat.id,
-        totalQuestions: questions.length
-      }
+        totalQuestions: questions.length,
+      },
     });
   } catch (error) {
     console.error('Error creating quiz:', error);
@@ -310,31 +310,32 @@ router.post('/flashcards', async (req: AuthRequest, res: Response) => {
     const userId = req.user!.id;
     const flashcards = await generateFlashcards(content, type);
 
-    const { data: chat, error: chatErr } = await supabase
-      .from('chats')
-      .insert({
+    void Promise.resolve(
+      supabase.from('chats').insert({
         user_id: userId,
         type: 'flashcard',
-        input: { text: content, type },
+        input: { text: cleanAndTruncateText(content, 12000), type },
         output: { flashcards },
         metadata: { model: 'gemini-3.8-flash' },
         tags: [],
-        is_bookmarked: false
+        is_bookmarked: false,
       })
-      .select('id')
-      .single();
-
-    if (chatErr || !chat) {
-      throw chatErr || new Error('Failed to save flashcard chat');
-    }
+    )
+      .then(({ error: chatErr }) => {
+        if (chatErr) {
+          console.error('Supabase chats insert error (flashcards):', chatErr.code, chatErr.message);
+        }
+      })
+      .catch((dbErr: any) => {
+        console.error('Unexpected Supabase error saving flashcards chat:', dbErr?.message);
+      });
 
     res.json({
       success: true,
       data: {
         flashcards,
-        chatId: chat.id,
-        totalCards: flashcards.length
-      }
+        totalCards: flashcards.length,
+      },
     });
   } catch (error) {
     console.error('Error creating flashcards:', error);

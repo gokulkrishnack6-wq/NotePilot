@@ -1,4 +1,4 @@
-import { generateContentWithFallback } from './geminiClient';
+import { generateContentWithFallback, cleanAndTruncateText } from './geminiClient';
 import { GenerationConfig, Part } from '@google/generative-ai';
 
 export interface SummaryOptions {
@@ -109,7 +109,7 @@ export const summarizeText = async (
   text: string,
   options: SummaryOptions = { length: 'medium', style: 'paragraph' }
 ): Promise<SummaryResult> => {
-  const cleanedText = typeof text === 'string' ? text.trim() : '';
+  const cleanedText = typeof text === 'string' ? cleanAndTruncateText(text, 12000) : '';
   if (!cleanedText) {
     throw new Error('Cannot summarize empty text. Please provide some notes or document content.');
   }
@@ -138,12 +138,7 @@ export const summarizeText = async (
       : '';
 
     const systemInstruction: Part = {
-      text: [
-        'You are an expert academic tutor creating clear, accurate, student-friendly summaries.',
-        'Always respond with valid JSON matching the requested schema.',
-        'Include: (1) a concise Overview (2–4 sentences), (2) 5–8 Key Points/Concepts, and (3) Important Terms & Definitions when present in the text.',
-        'Never invent facts that are not supported by the source text.',
-      ].join(' '),
+      text: 'Academic tutor. Respond ONLY with valid JSON. Be concise, accurate, and direct — zero filler intro/outro text.',
     };
 
     const prompt = `
@@ -158,7 +153,7 @@ Return a JSON object with:
 
 Study material:
 ---
-${cleanedText.slice(0, 30000)}
+${cleanedText}
 ---
 `.trim();
 
@@ -186,6 +181,7 @@ ${cleanedText.slice(0, 30000)}
     };
 
     const { result } = await generateContentWithFallback(prompt, {
+      maxOutputTokens: 1024,
       modelParams: {
         systemInstruction,
         generationConfig,

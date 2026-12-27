@@ -1,4 +1,4 @@
-import { generateContentWithFallback } from './geminiClient';
+import { generateContentWithFallback, cleanAndTruncateText } from './geminiClient';
 import { GenerationConfig, Part } from '@google/generative-ai';
 
 // The Flashcard interface remains the same
@@ -22,7 +22,7 @@ export const generateFlashcards = async (
   try {
     // 1. Define the system instruction to set the AI's role.
     const systemInstruction: Part = {
-      text: "You are an expert at creating effective flashcards for studying. Your response must be in JSON format.",
+      text: 'Flashcard expert. Respond ONLY with valid JSON. Be concise and direct — no filler text.',
     };
 
     // 2. Create a specific prompt for the user's request.
@@ -33,7 +33,7 @@ export const generateFlashcards = async (
 
       Content:
       ---
-      ${content}
+      ${cleanAndTruncateText(content, 12000)}
       ---
     `;
 
@@ -57,6 +57,7 @@ export const generateFlashcards = async (
     
     // 4. Call the API with retry and model fallback.
     const { result } = await generateContentWithFallback(prompt, {
+      maxOutputTokens: 1500,
       modelParams: {
         systemInstruction,
         generationConfig,
