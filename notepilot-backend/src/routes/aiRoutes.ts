@@ -20,6 +20,47 @@ const pdfUpload = multer({
   limits: { fileSize: 50 * 1024 * 1024 },
 });
 
+const persistDocumentChatPair = (params: {
+  documentId?: string;
+  userId: string;
+  userMessage: string;
+  assistantType: 'text' | 'summary' | 'quiz' | 'flashcards' | 'image';
+  assistantContent: any;
+}) => {
+  if (!params.documentId) return;
+  const now = new Date();
+  const assistantTime = new Date(now.getTime() + 10);
+
+  void Promise.resolve(
+    supabase.from('document_chats').insert([
+      {
+        document_id: params.documentId,
+        user_id: params.userId,
+        role: 'user',
+        type: 'text',
+        content: params.userMessage,
+        created_at: now.toISOString(),
+      },
+      {
+        document_id: params.documentId,
+        user_id: params.userId,
+        role: 'assistant',
+        type: params.assistantType,
+        content: params.assistantContent,
+        created_at: assistantTime.toISOString(),
+      },
+    ])
+  )
+    .then(({ error }) => {
+      if (error) {
+        console.error('Supabase document_chats insert error:', error.code, error.message);
+      }
+    })
+    .catch((err: any) => {
+      console.error('Unexpected error inserting document_chats:', err?.message);
+    });
+};
+
 // Apply authentication and rate limiting to all routes in this file
 router.use(authenticateToken);
 router.use(aiRateLimiter);
@@ -192,6 +233,15 @@ const handleAiChat = async (req: AuthRequest, res: Response) => {
 
     const answerText = result.response.text();
     const userId = req.user!.id;
+    const documentId = typeof req.body?.documentId === 'string' ? req.body.documentId : undefined;
+
+    persistDocumentChatPair({
+      documentId,
+      userId,
+      userMessage,
+      assistantType: 'text',
+      assistantContent: answerText,
+    });
 
     // Save ONLY the short user message (never the huge PDF context)
     void Promise.resolve(
@@ -243,7 +293,7 @@ router.post('/chat', handleAiChat);
  */
 router.post('/summary', async (req: AuthRequest, res: Response) => {
   try {
-    const { text, type = 'paragraph', instructions } = req.body;
+    const { text, type = 'paragraph', instructions, documentId } = req.body;
     if (!text || typeof text !== 'string' || !text.trim()) {
       return res.status(400).json({ error: "The 'text' field is required and must be a non-empty string." });
     }
@@ -286,14 +336,27 @@ router.post('/summary', async (req: AuthRequest, res: Response) => {
         console.error('Unexpected Supabase error saving summary chat:', dbErr?.message);
       });
 
+    const summaryPayload = {
+      summary: result.summary,
+      keyPoints: result.keyPoints,
+      importantTerms: result.importantTerms,
+      originalWordCount: result.wordCount,
+    };
+
+    persistDocumentChatPair({
+      documentId: typeof documentId === 'string' ? documentId : undefined,
+      userId,
+      userMessage:
+        instructions && String(instructions).trim()
+          ? String(instructions).trim()
+          : 'Generate summary from document',
+      assistantType: 'summary',
+      assistantContent: summaryPayload,
+    });
+
     res.json({
       success: true,
-      data: {
-        summary: result.summary,
-        keyPoints: result.keyPoints,
-        importantTerms: result.importantTerms,
-        originalWordCount: result.wordCount,
-      },
+      data: summaryPayload,
     });
   } catch (error: any) {
     console.error('Error creating summary:', error?.status, error?.message, error);
@@ -315,6 +378,7 @@ router.post('/quiz', async (req: AuthRequest, res: Response) => {
       difficulty = 'medium',
       questionType = 'multiple-choice',
       instructions,
+      documentId,
     } = req.body;
     if (!content || typeof content !== 'string' || !content.trim()) {
       return res.status(400).json({
@@ -350,13 +414,26 @@ router.post('/quiz', async (req: AuthRequest, res: Response) => {
         console.error('Unexpected Supabase error saving quiz chat:', dbErr?.message);
       });
 
+    const quizPayload = {
+      quiz: questions,
+      questions,
+      totalQuestions: questions.length,
+    };
+
+    persistDocumentChatPair({
+      documentId: typeof documentId === 'string' ? documentId : undefined,
+      userId,
+      userMessage:
+        instructions && String(instructions).trim()
+          ? String(instructions).trim()
+          : 'Generate quiz from document',
+      assistantType: 'quiz',
+      assistantContent: quizPayload,
+    });
+
     res.json({
       success: true,
-      data: {
-        quiz: questions,
-        questions,
-        totalQuestions: questions.length,
-      },
+      data: quizPayload,
     });
   } catch (error: any) {
     console.error('Error creating quiz:', error?.status, error?.message, error);
@@ -372,7 +449,7 @@ router.post('/quiz', async (req: AuthRequest, res: Response) => {
  */
 router.post('/flashcards', async (req: AuthRequest, res: Response) => {
   try {
-    const { content, type = 'basic', instructions } = req.body;
+    const { content, type = 'basic', instructions, documentId } = req.body;
     if (!content || typeof content !== 'string' || !content.trim()) {
       return res.status(400).json({
         error: 'No source PDF content found. Please upload a PDF or paste study notes first.',
@@ -402,12 +479,25 @@ router.post('/flashcards', async (req: AuthRequest, res: Response) => {
         console.error('Unexpected Supabase error saving flashcards chat:', dbErr?.message);
       });
 
+    const flashcardsPayload = {
+      flashcards,
+      totalCards: flashcards.length,
+    };
+
+    persistDocumentChatPair({
+      documentId: typeof documentId === 'string' ? documentId : undefined,
+      userId,
+      userMessage:
+        instructions && String(instructions).trim()
+          ? String(instructions).trim()
+          : 'Generate flashcards from document',
+      assistantType: 'flashcards',
+      assistantContent: flashcardsPayload,
+    });
+
     res.json({
       success: true,
-      data: {
-        flashcards,
-        totalCards: flashcards.length,
-      },
+      data: flashcardsPayload,
     });
   } catch (error: any) {
     console.error('Error creating flashcards:', error?.status, error?.message, error);

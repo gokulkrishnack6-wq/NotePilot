@@ -8,34 +8,38 @@ export const registerUser = (data: any) => apiClient.post<AuthResponse>('/auth/r
 export const getProfile = () => apiClient.get('/auth/profile');
 
 // AI Features
-export const askQuestion = (question: string, context?: string, title?: string) =>
-	apiClient.post('/ai/chat', { question, message: question, context, title });
+export const askQuestion = (question: string, context?: string, title?: string, documentId?: string) =>
+	apiClient.post('/ai/chat', { question, message: question, context, title, documentId });
 export const generateSummary = (
 	text: string,
 	type: 'paragraph' | 'keypoints' | 'bullets',
-	instructions?: string
-) => apiClient.post<{data: SummaryData}>('/ai/summary', { text, type, instructions });
+	instructions?: string,
+	documentId?: string
+) => apiClient.post<{data: SummaryData}>('/ai/summary', { text, type, instructions, documentId });
 export const generateQuiz = (
 	content: string,
 	numberOfQuestions: number = 5,
 	difficulty: 'easy' | 'medium' | 'hard' = 'medium',
 	questionType: 'multiple-choice' | 'true-false' | 'short-answer' | 'mixed' = 'multiple-choice',
-	instructions?: string
+	instructions?: string,
+	documentId?: string
 ) =>
 	apiClient.post<{data: QuizData}>('/ai/quiz', {
 		content,
 		numberOfQuestions,
 		difficulty,
 		questionType,
-		instructions
+		instructions,
+		documentId
 	});
 export const generateImage = (prompt: string) => apiClient.post<{data: ImageData}>('/ai/image', { prompt });
 export const generateFlashcards = (
 	content: string,
 	type: 'basic' | 'qa' | 'cloze' = 'basic',
-	instructions?: string
+	instructions?: string,
+	documentId?: string
 ) =>
-	apiClient.post<{data: {flashcards: string[]}}>('/ai/flashcards', { content, type, instructions });
+	apiClient.post<{data: {flashcards: string[]}}>('/ai/flashcards', { content, type, instructions, documentId });
 
 // Cloud-synced Documents (Supabase)
 export const fetchDocuments = () =>
@@ -51,6 +55,8 @@ export const createDocument = (payload: {
 }) => apiClient.post<{ data: { document: any } }>('/documents', payload);
 export const updateDocument = (id: string, payload: { content?: string; title?: string }) =>
 	apiClient.put<{ data: { document: any } }>(`/documents/${id}`, payload);
+export const fetchDocumentChats = (documentId: string) =>
+	apiClient.get<{ data: { messages: any[] } }>(`/documents/${documentId}/chats`);
 export const deleteDocumentApi = (id: string) =>
 	apiClient.delete<{ success: boolean }>(`/documents/${id}`);
 

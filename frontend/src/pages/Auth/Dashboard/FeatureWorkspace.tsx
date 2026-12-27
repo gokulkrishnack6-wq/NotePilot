@@ -86,6 +86,28 @@ const FeatureWorkspace: React.FC = () => {
   });
   const [flashcardType, setFlashcardType] = useState<'basic' | 'qa' | 'cloze'>('basic');
 
+  useEffect(() => {
+    let active = true;
+    const loadSavedChats = async () => {
+      if (!activeDocId || !userId) {
+        if (active) setMessages([]);
+        return;
+      }
+      try {
+        const { data } = await api.fetchDocumentChats(activeDocId);
+        if (active && Array.isArray(data?.data?.messages)) {
+          setMessages(data.data.messages);
+        }
+      } catch (err) {
+        console.warn('Could not load saved document chats:', err);
+      }
+    };
+    loadSavedChats();
+    return () => {
+      active = false;
+    };
+  }, [activeDocId, userId]);
+
   const activeDoc = allDocs.find((d) => d.id === activeDocId);
 
   useEffect(() => {
@@ -183,12 +205,12 @@ const FeatureWorkspace: React.FC = () => {
         case 'ask': {
           const silentContext =
             sourceText.trim() && !hasPlaceholderText ? sourceText : undefined;
-          response = await api.askQuestion(cleanSource, silentContext, activeDoc?.title);
+          response = await api.askQuestion(cleanSource, silentContext, activeDoc?.title, activeDocId || undefined);
           addAssistantMessage(response.data.data, 'text');
           break;
         }
         case 'summary':
-          response = await api.generateSummary(cleanSource, summaryType, cleanInstructions);
+          response = await api.generateSummary(cleanSource, summaryType, cleanInstructions, activeDocId || undefined);
           addAssistantMessage(response.data.data, 'summary');
           break;
         case 'quiz':
@@ -197,12 +219,13 @@ const FeatureWorkspace: React.FC = () => {
             quizOptions.numberOfQuestions,
             quizOptions.difficulty,
             quizOptions.questionType,
-            cleanInstructions
+            cleanInstructions,
+            activeDocId || undefined
           );
           addAssistantMessage(response.data.data, 'quiz');
           break;
         case 'flashcards':
-          response = await api.generateFlashcards(cleanSource, flashcardType, cleanInstructions);
+          response = await api.generateFlashcards(cleanSource, flashcardType, cleanInstructions, activeDocId || undefined);
           addAssistantMessage(response.data.data, 'flashcards');
           break;
         case 'image':

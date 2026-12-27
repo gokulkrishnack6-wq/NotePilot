@@ -188,6 +188,46 @@ router.put('/:id', async (req: AuthRequest, res: Response) => {
 });
 
 /**
+ * @route   GET /api/documents/:id/chats
+ * @desc    Fetch saved chat/study history for a document across devices
+ * @access  Private
+ */
+router.get('/:id/chats', async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const { id } = req.params;
+
+    const { data, error } = await supabase
+      .from('document_chats')
+      .select('id, document_id, role, type, content, created_at')
+      .eq('document_id', id)
+      .eq('user_id', userId)
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      console.error('Supabase GET /api/documents/:id/chats error:', error.code, error.message);
+      return res.status(500).json({ error: error.message || 'Failed to load document chats' });
+    }
+
+    const messages = (data || []).map((row: any) => ({
+      id: row.id,
+      role: row.role,
+      type: row.type || 'text',
+      content: row.content,
+      createdAt: row.created_at,
+    }));
+
+    return res.json({
+      success: true,
+      data: { messages },
+    });
+  } catch (err: any) {
+    console.error('Error in GET /api/documents/:id/chats:', err?.message, err);
+    return res.status(500).json({ error: err?.message || 'Failed to load document chats' });
+  }
+});
+
+/**
  * @route   DELETE /api/documents/:id
  * @desc    Delete a document from Supabase (syncs removal across devices)
  * @access  Private
