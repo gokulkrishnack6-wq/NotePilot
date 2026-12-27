@@ -97,8 +97,8 @@ export const generateContentWithFallback = async (
   const {
     modelParams = {},
     models = DEFAULT_GEMINI_MODELS,
-    maxRetries = 1,
-    initialDelayMs = 500,
+    maxRetries = 3,
+    initialDelayMs = 1000,
     timeoutMs = 15000,
     maxOutputTokens = 1024,
   } = options;
@@ -147,16 +147,26 @@ export const generateContentWithFallback = async (
           continue;
         }
 
-        if (retryable && m < models.length - 1) {
-          console.warn(
-            `Gemini "${modelName}" exhausted retries. Falling back to "${models[m + 1]}"...`
-          );
+        if (retryable) {
+          if (m < models.length - 1) {
+            console.warn(
+              `Gemini "${modelName}" exhausted retries. Falling back to "${models[m + 1]}"...`
+            );
+          }
           break;
         }
 
         throw error;
       }
     }
+  }
+
+  if (isRetryableError(lastError)) {
+    const busyErr: any = new Error(
+      'AI is busy right now — please wait a few seconds and try again.'
+    );
+    busyErr.status = 503;
+    throw busyErr;
   }
 
   throw lastError instanceof Error

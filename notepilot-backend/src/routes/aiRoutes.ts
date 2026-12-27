@@ -217,7 +217,8 @@ const handleAiChat = async (req: AuthRequest, res: Response) => {
     res.json({ success: true, data: answerText });
   } catch (error: any) {
     console.error('Error in /ask|/chat route:', error?.status, error?.message, error);
-    res.status(500).json({ error: error?.message || 'AI request failed' });
+    const status = error?.status === 503 || String(error?.message || '').includes('AI is busy') ? 503 : 500;
+    res.status(status).json({ error: error?.message || 'AI request failed' });
   }
 };
 
@@ -296,7 +297,8 @@ router.post('/summary', async (req: AuthRequest, res: Response) => {
     });
   } catch (error: any) {
     console.error('Error creating summary:', error?.status, error?.message, error);
-    res.status(500).json({ error: error?.message || 'Failed to create summary' });
+    const status = error?.status === 503 || String(error?.message || '').includes('AI is busy') ? 503 : 500;
+    res.status(status).json({ error: error?.message || 'Failed to create summary' });
   }
 });
 
@@ -358,7 +360,8 @@ router.post('/quiz', async (req: AuthRequest, res: Response) => {
     });
   } catch (error: any) {
     console.error('Error creating quiz:', error?.status, error?.message, error);
-    res.status(500).json({ error: error?.message || 'Failed to create quiz' });
+    const status = error?.status === 503 || String(error?.message || '').includes('AI is busy') ? 503 : 500;
+    res.status(status).json({ error: error?.message || 'Failed to create quiz' });
   }
 });
 
@@ -406,9 +409,10 @@ router.post('/flashcards', async (req: AuthRequest, res: Response) => {
         totalCards: flashcards.length,
       },
     });
-  } catch (error) {
-    console.error('Error creating flashcards:', error);
-    res.status(500).json({ error: 'Failed to create flashcards' });
+  } catch (error: any) {
+    console.error('Error creating flashcards:', error?.status, error?.message, error);
+    const status = error?.status === 503 || String(error?.message || '').includes('AI is busy') ? 503 : 500;
+    res.status(status).json({ error: error?.message || 'Failed to create flashcards' });
   }
 });
 
