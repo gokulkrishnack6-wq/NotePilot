@@ -1,10 +1,10 @@
 import genAI from '../config/gemini';
 import { GenerateContentResult, ModelParams, Part } from '@google/generative-ai';
 
-// Active, fast Flash models only (removed retired gemini-2.0-flash to avoid wasted 404 round-trips)
+// Active, fast Flash models only (removed retired 1.x / 2.x models)
 export const DEFAULT_GEMINI_MODELS = [
   'gemini-3.8-flash',
-  'gemini-2.5-flash',
+  'gemini-3.5-flash-lite',
 ] as const;
 
 export const MAX_PROMPT_CHARS = 12000;
