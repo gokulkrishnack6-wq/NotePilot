@@ -323,7 +323,7 @@ const FeatureWorkspace: React.FC = () => {
             <img
               src={message.content.imageUrl}
               alt="Generated study visual"
-              className="rounded-xl max-w-md w-full border border-[#E5E7EB] dark:border-[#2E3347] shadow-sm"
+              className="rounded-xl max-w-md w-full border border-[#E6E1D6] dark:border-[#243830] shadow-sm"
             />
             <button
               type="button"
@@ -331,7 +331,7 @@ const FeatureWorkspace: React.FC = () => {
                 navigator.clipboard.writeText(message.content.imageUrl);
                 toast.success('Image URL copied to clipboard!');
               }}
-              className="px-4 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition-colors"
+              className="px-4 py-2 rounded-lg bg-[#1B4D3E] hover:bg-[#143A2F] text-white text-xs font-semibold transition-colors"
             >
               Copy Image URL
             </button>
@@ -365,12 +365,12 @@ const FeatureWorkspace: React.FC = () => {
   };
 
   return (
-    <div className="h-[calc(100vh-4rem)] bg-[#F8F9FC] dark:bg-[#0B0F19] grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+    <div className="h-[calc(100vh-4rem)] bg-[#FAF8F3] dark:bg-[#0F1714] grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
       {/* Left Pane: PDF / Note Viewer */}
-      <aside className="hidden lg:flex lg:col-span-5 xl:col-span-5 flex-col border-r border-[#E8EAF0] dark:border-[#1F2937] bg-white dark:bg-[#111827] min-h-0">
-        <div className="h-14 px-4 border-b border-[#E5E7EB] dark:border-[#2E3347] flex items-center justify-between gap-3 flex-shrink-0">
+      <aside className="hidden lg:flex lg:col-span-5 xl:col-span-5 flex-col border-r border-[#E5E0D5] dark:border-[#243830] bg-white dark:bg-[#14201B] min-h-0">
+        <div className="h-14 px-4 border-b border-[#E6E1D6] dark:border-[#243830] flex items-center justify-between gap-3 flex-shrink-0">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <span className="w-7 h-7 rounded-lg bg-[#EEF2FF] dark:bg-[#312E81] text-[#4F46E5] dark:text-[#A5B4FC] flex items-center justify-center flex-shrink-0">
+            <span className="w-7 h-7 rounded-lg bg-[#E8F3EE] dark:bg-[#1B3A30] text-[#1B4D3E] dark:text-[#A7D7C5] flex items-center justify-center flex-shrink-0">
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                 <polyline points="14 2 14 8 20 8" />
@@ -380,10 +380,10 @@ const FeatureWorkspace: React.FC = () => {
               value={activeDocId}
               onChange={(e) => handleSelectDoc(e.target.value)}
               aria-label="Select study document"
-              className="w-full text-xs font-semibold bg-transparent text-[#0F172A] dark:text-white border-none focus:ring-0 truncate cursor-pointer pr-6"
+              className="w-full text-xs font-semibold bg-transparent text-[#14261E] dark:text-white border-none focus:ring-0 truncate cursor-pointer pr-6"
             >
               {allDocs.map((d) => (
-                <option key={d.id} value={d.id} className="bg-white dark:bg-[#161822] text-[#0F172A] dark:text-white">
+                <option key={d.id} value={d.id} className="bg-white dark:bg-[#14201B] text-[#14261E] dark:text-white">
                   {d.title}
                 </option>
               ))}
@@ -391,48 +391,48 @@ const FeatureWorkspace: React.FC = () => {
             </select>
           </div>
           {activeDoc && (
-            <span className="text-[11px] font-mono text-[#64748B] dark:text-[#94A3B8] flex-shrink-0">
+            <span className="text-[11px] font-mono text-[#7D8882] dark:text-[#7D8882] flex-shrink-0">
               {activeDoc.pageCount}p
             </span>
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 bg-[#FAFAFA] dark:bg-[#0F1117]">
-          <div className="max-w-xl mx-auto bg-white dark:bg-[#161822] border border-[#E5E7EB] dark:border-[#2E3347] rounded-2xl p-5 shadow-sm flex flex-col h-full min-h-[380px]">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-[#F1F5F9] dark:border-[#222536]">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
+        <div className="flex-1 overflow-y-auto p-5 bg-[#FAF8F3] dark:bg-[#0F1714]">
+          <div className="max-w-xl mx-auto bg-white dark:bg-[#14201B] border border-[#E6E1D6] dark:border-[#243830] rounded-2xl p-5 shadow-sm flex flex-col h-full min-h-[380px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-[#F0ECE2] dark:border-[#1D2D26]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#7D8882] dark:text-[#7D8882]">
                 Source Notes / Extracted Text
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleEditOrPasteNotes}
-                  className="px-2 py-1 rounded-md text-[11px] font-medium border border-[#E5E7EB] dark:border-[#374151] bg-[#F8F9FC] dark:bg-[#1F2937] text-[#374151] dark:text-[#D1D5DB] hover:border-[#6366F1] hover:text-[#4F46E5] transition-colors"
+                  className="px-2 py-1 rounded-md text-[11px] font-medium border border-[#E6E1D6] dark:border-[#374151] bg-[#FAF8F3] dark:bg-[#243830] text-[#374151] dark:text-[#D1D5DB] hover:border-[#1B4D3E] hover:text-[#1B4D3E] transition-colors"
                 >
                   Edit / Paste
                 </button>
                 <button
                   type="button"
                   onClick={handleSaveNotes}
-                  className="px-2 py-1 rounded-md text-[11px] font-semibold bg-[#EEF2FF] dark:bg-[#312E81]/60 text-[#4F46E5] dark:text-[#C7D2FE] hover:bg-[#E0E7FF] transition-colors"
+                  className="px-2 py-1 rounded-md text-[11px] font-semibold bg-[#E8F3EE] dark:bg-[#1B3A30]/60 text-[#1B4D3E] dark:text-[#CDE2D8] hover:bg-[#DCECE4] transition-colors"
                 >
                   Save
                 </button>
-                <span className="text-[11px] font-mono text-[#94A3B8]">
+                <span className="text-[11px] font-mono text-[#7D8882]">
                   {sourceText.trim().split(/\s+/).filter(Boolean).length} words
                 </span>
               </div>
             </div>
 
             {hasPlaceholderText && (
-              <div className="mb-3 p-3 rounded-xl bg-[#EEF2FF] dark:bg-[#312E81]/40 border border-[#C7D2FE] dark:border-[#4338CA] flex items-center justify-between gap-3">
-                <p className="text-xs text-[#312E81] dark:text-[#E0E7FF]">
+              <div className="mb-3 p-3 rounded-xl bg-[#E8F3EE] dark:bg-[#1B3A30]/40 border border-[#CDE2D8] dark:border-[#143A2F] flex items-center justify-between gap-3">
+                <p className="text-xs text-[#1B3A30] dark:text-[#DCECE4]">
                   No text was extracted from this PDF. Paste your study notes here to generate summaries, flashcards, and quizzes.
                 </p>
                 <button
                   type="button"
                   onClick={handleEditOrPasteNotes}
-                  className="px-2.5 py-1 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-[11px] font-semibold flex-shrink-0 transition-colors"
+                  className="px-2.5 py-1 rounded-lg bg-[#1B4D3E] hover:bg-[#143A2F] text-white text-[11px] font-semibold flex-shrink-0 transition-colors"
                 >
                   Paste text
                 </button>
@@ -444,17 +444,17 @@ const FeatureWorkspace: React.FC = () => {
               value={sourceText}
               onChange={(e) => setSourceText(e.target.value)}
               placeholder="Paste your lecture notes or document excerpt here…"
-              className="flex-1 w-full resize-none bg-transparent border-none focus:ring-0 text-sm leading-relaxed text-[#334155] dark:text-[#CBD5E1] placeholder-[#94A3B8] p-0"
+              className="flex-1 w-full resize-none bg-transparent border-none focus:ring-0 text-sm leading-relaxed text-[#3F4A44] dark:text-[#C7CFC8] placeholder-[#7D8882] p-0"
             />
           </div>
         </div>
       </aside>
 
       {/* Right Pane: AI Study Assistant */}
-      <section className="lg:col-span-7 xl:col-span-7 flex flex-col min-h-0 bg-[#F8F9FC] dark:bg-[#0B0F19]">
+      <section className="lg:col-span-7 xl:col-span-7 flex flex-col min-h-0 bg-[#FAF8F3] dark:bg-[#0F1714]">
         {/* Tab Switcher Header */}
-        <div className="h-14 px-4 sm:px-6 border-b border-[#E8EAF0] dark:border-[#1F2937] bg-white dark:bg-[#111827] flex items-center justify-between gap-3 flex-shrink-0">
-          <div className="inline-flex p-1 rounded-xl bg-[#F1F5F9] dark:bg-[#1B1E2B] gap-0.5">
+        <div className="h-14 px-4 sm:px-6 border-b border-[#E5E0D5] dark:border-[#243830] bg-white dark:bg-[#14201B] flex items-center justify-between gap-3 flex-shrink-0">
+          <div className="inline-flex p-1 rounded-xl bg-[#F0ECE2] dark:bg-[#182620] gap-0.5">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
@@ -462,8 +462,8 @@ const FeatureWorkspace: React.FC = () => {
                 onClick={() => handleTabChange(tab.id)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                   activeTab === tab.id
-                    ? 'bg-white dark:bg-[#222536] text-[#4F46E5] dark:text-[#A5B4FC] shadow-sm'
-                    : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#1D2D26] text-[#1B4D3E] dark:text-[#A7D7C5] shadow-sm'
+                    : 'text-[#7D8882] dark:text-[#7D8882] hover:text-[#14261E] dark:hover:text-white'
                 }`}
               >
                 {tab.label}
@@ -476,7 +476,7 @@ const FeatureWorkspace: React.FC = () => {
               type="button"
               onClick={handleGenerateFromDoc}
               disabled={isLoading || !sourceText.trim()}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1B4D3E] hover:bg-[#143A2F] text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -490,20 +490,20 @@ const FeatureWorkspace: React.FC = () => {
         <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 space-y-4">
           {messages.length === 0 && (
             <div className="max-w-lg mx-auto my-8 text-center space-y-5">
-              <div className="w-12 h-12 mx-auto rounded-2xl bg-[#EEF2FF] dark:bg-[#312E81] text-[#4F46E5] dark:text-[#A5B4FC] flex items-center justify-center">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-[#E8F3EE] dark:bg-[#1B3A30] text-[#1B4D3E] dark:text-[#A7D7C5] flex items-center justify-center">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
                 </svg>
               </div>
               <div>
-                <h2 className="text-lg font-bold text-[#0F172A] dark:text-white">
+                <h2 className="text-lg font-bold text-[#14261E] dark:text-white">
                   {activeTab === 'summary' && 'Ready to summarize your notes'}
                   {activeTab === 'flashcards' && 'Ready to build active-recall flashcards'}
                   {activeTab === 'quiz' && 'Ready to generate an adaptive quiz'}
                   {activeTab === 'ask' && 'Ask NotePilot anything'}
                   {activeTab === 'image' && 'Create a study visual'}
                 </h2>
-                <p className="text-sm text-[#64748B] dark:text-[#94A3B8] mt-1">
+                <p className="text-sm text-[#7D8882] dark:text-[#7D8882] mt-1">
                   {activeTab === 'ask'
                     ? 'Pick a starter prompt below or type your own question.'
                     : 'Click the button below to generate from your active document, or paste custom text in the composer.'}
@@ -517,7 +517,7 @@ const FeatureWorkspace: React.FC = () => {
                       key={chip}
                       type="button"
                       onClick={() => runGeneration('ask', chip)}
-                      className="px-3.5 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] hover:border-[#4F46E5] hover:text-[#4F46E5] dark:hover:text-[#A5B4FC] transition-colors"
+                      className="px-3.5 py-2 rounded-xl border border-[#E6E1D6] dark:border-[#243830] bg-white dark:bg-[#14201B] text-xs font-medium text-[#3F4A44] dark:text-[#C7CFC8] hover:border-[#1B4D3E] hover:text-[#1B4D3E] dark:hover:text-[#A7D7C5] transition-colors"
                     >
                       {chip}
                     </button>
@@ -528,7 +528,7 @@ const FeatureWorkspace: React.FC = () => {
                   type="button"
                   onClick={handleGenerateFromDoc}
                   disabled={isLoading || !sourceText.trim()}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1B4D3E] hover:bg-[#143A2F] text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-50"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -545,7 +545,7 @@ const FeatureWorkspace: React.FC = () => {
               className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} np-fade-in`}
             >
               {msg.role === 'user' ? (
-                <div className="max-w-xl px-4 py-3 rounded-2xl rounded-tr-sm bg-[#4F46E5] text-white text-sm leading-relaxed shadow-sm">
+                <div className="max-w-xl px-4 py-3 rounded-2xl rounded-tr-sm bg-[#1B4D3E] text-white text-sm leading-relaxed shadow-sm">
                   {typeof msg.content === 'string'
                     ? msg.content.includes('Question:') &&
                       (msg.content.includes('Context from "') || msg.content.includes('--- Page '))
@@ -554,7 +554,7 @@ const FeatureWorkspace: React.FC = () => {
                     : JSON.stringify(msg.content)}
                 </div>
               ) : (
-                <div className="w-full max-w-2xl p-5 rounded-2xl rounded-tl-sm bg-white dark:bg-[#161822] border border-[#E5E7EB] dark:border-[#2E3347] shadow-sm">
+                <div className="w-full max-w-2xl p-5 rounded-2xl rounded-tl-sm bg-white dark:bg-[#14201B] border border-[#E6E1D6] dark:border-[#243830] shadow-sm">
                   <ErrorBoundary fallbackTitle="Could not display this AI response">
                     {renderMessageContent(msg)}
                   </ErrorBoundary>
@@ -565,13 +565,13 @@ const FeatureWorkspace: React.FC = () => {
 
           {isLoading && (
             <div className="flex justify-start np-fade-in">
-              <div className="w-full max-w-2xl p-5 rounded-2xl rounded-tl-sm bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1F2937] np-card space-y-4">
+              <div className="w-full max-w-2xl p-5 rounded-2xl rounded-tl-sm bg-white dark:bg-[#14201B] border border-[#E6E1D6] dark:border-[#243830] np-card space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <span className="w-6 h-6 rounded-lg bg-[#EEF2FF] dark:bg-[#312E81]/60 flex items-center justify-center">
-                      <span className="w-3 h-3 rounded-full border-2 border-[#4F46E5]/30 border-t-[#4F46E5] animate-spin" />
+                    <span className="w-6 h-6 rounded-lg bg-[#E8F3EE] dark:bg-[#1B3A30]/60 flex items-center justify-center">
+                      <span className="w-3 h-3 rounded-full border-2 border-[#1B4D3E]/30 border-t-[#1B4D3E] animate-spin" />
                     </span>
-                    <span className="text-xs font-semibold text-[#4F46E5] dark:text-[#A5B4FC]">
+                    <span className="text-xs font-semibold text-[#1B4D3E] dark:text-[#A7D7C5]">
                       Generating{' '}
                       {activeTab === 'summary'
                         ? 'summary'
@@ -588,13 +588,13 @@ const FeatureWorkspace: React.FC = () => {
 
                 {/* Shimmer skeleton tailored to output type */}
                 <div className="space-y-2.5 animate-pulse">
-                  <div className="h-3 w-3/4 rounded-full bg-[#F3F4F6] dark:bg-[#1F2937]" />
-                  <div className="h-3 w-full rounded-full bg-[#F3F4F6] dark:bg-[#1F2937]" />
-                  <div className="h-3 w-5/6 rounded-full bg-[#F3F4F6] dark:bg-[#1F2937]" />
+                  <div className="h-3 w-3/4 rounded-full bg-[#F3F4F6] dark:bg-[#243830]" />
+                  <div className="h-3 w-full rounded-full bg-[#F3F4F6] dark:bg-[#243830]" />
+                  <div className="h-3 w-5/6 rounded-full bg-[#F3F4F6] dark:bg-[#243830]" />
                   {activeTab !== 'ask' && (
                     <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div className="h-12 rounded-xl bg-[#F5F6FF] dark:bg-[#1F2937]/70" />
-                      <div className="h-12 rounded-xl bg-[#F5F6FF] dark:bg-[#1F2937]/70" />
+                      <div className="h-12 rounded-xl bg-[#F4F2E8] dark:bg-[#243830]/70" />
+                      <div className="h-12 rounded-xl bg-[#F4F2E8] dark:bg-[#243830]/70" />
                     </div>
                   )}
                 </div>
@@ -604,7 +604,7 @@ const FeatureWorkspace: React.FC = () => {
         </div>
 
         {/* Sticky Composer */}
-        <div className="border-t border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] px-4 sm:px-6 py-3.5 flex-shrink-0">
+        <div className="border-t border-[#E6E1D6] dark:border-[#243830] bg-white dark:bg-[#14201B] px-4 sm:px-6 py-3.5 flex-shrink-0">
           {/* Feature-specific controls */}
           {(activeTab === 'summary' || activeTab === 'quiz' || activeTab === 'flashcards') && (
             <div className="flex flex-wrap items-center gap-2 mb-2.5">
@@ -613,7 +613,7 @@ const FeatureWorkspace: React.FC = () => {
                   value={summaryType}
                   onChange={(e) => setSummaryType(e.target.value as 'paragraph' | 'keypoints' | 'bullets')}
                   disabled={isLoading}
-                  className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#1B1E2B] text-[#334155] dark:text-[#CBD5E1] focus:border-[#4F46E5] focus:ring-0"
+                  className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E6E1D6] dark:border-[#243830] bg-[#FAF8F3] dark:bg-[#182620] text-[#3F4A44] dark:text-[#C7CFC8] focus:border-[#1B4D3E] focus:ring-0"
                 >
                   <option value="keypoints">Key Points</option>
                   <option value="paragraph">Paragraph</option>
@@ -633,7 +633,7 @@ const FeatureWorkspace: React.FC = () => {
                     }
                     disabled={isLoading}
                     title="Number of questions"
-                    className="w-16 px-2 py-1 rounded-lg text-xs font-medium text-center border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#1B1E2B] text-[#334155] dark:text-[#CBD5E1] focus:border-[#4F46E5] focus:ring-0"
+                    className="w-16 px-2 py-1 rounded-lg text-xs font-medium text-center border border-[#E6E1D6] dark:border-[#243830] bg-[#FAF8F3] dark:bg-[#182620] text-[#3F4A44] dark:text-[#C7CFC8] focus:border-[#1B4D3E] focus:ring-0"
                   />
                   <select
                     value={quizOptions.difficulty}
@@ -641,7 +641,7 @@ const FeatureWorkspace: React.FC = () => {
                       setQuizOptions((q) => ({ ...q, difficulty: e.target.value as Difficulty }))
                     }
                     disabled={isLoading}
-                    className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#1B1E2B] text-[#334155] dark:text-[#CBD5E1] focus:border-[#4F46E5] focus:ring-0"
+                    className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E6E1D6] dark:border-[#243830] bg-[#FAF8F3] dark:bg-[#182620] text-[#3F4A44] dark:text-[#C7CFC8] focus:border-[#1B4D3E] focus:ring-0"
                   >
                     <option value="easy">Easy</option>
                     <option value="medium">Medium</option>
@@ -660,7 +660,7 @@ const FeatureWorkspace: React.FC = () => {
                       }))
                     }
                     disabled={isLoading}
-                    className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#1B1E2B] text-[#334155] dark:text-[#CBD5E1] focus:border-[#4F46E5] focus:ring-0"
+                    className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E6E1D6] dark:border-[#243830] bg-[#FAF8F3] dark:bg-[#182620] text-[#3F4A44] dark:text-[#C7CFC8] focus:border-[#1B4D3E] focus:ring-0"
                   >
                     <option value="multiple-choice">Multiple Choice</option>
                     <option value="true-false">True / False</option>
@@ -675,7 +675,7 @@ const FeatureWorkspace: React.FC = () => {
                   value={flashcardType}
                   onChange={(e) => setFlashcardType(e.target.value as 'basic' | 'qa' | 'cloze')}
                   disabled={isLoading}
-                  className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#1B1E2B] text-[#334155] dark:text-[#CBD5E1] focus:border-[#4F46E5] focus:ring-0"
+                  className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E6E1D6] dark:border-[#243830] bg-[#FAF8F3] dark:bg-[#182620] text-[#3F4A44] dark:text-[#C7CFC8] focus:border-[#1B4D3E] focus:ring-0"
                 >
                   <option value="basic">Basic Cards</option>
                   <option value="qa">Q&amp;A Format</option>
@@ -698,7 +698,7 @@ const FeatureWorkspace: React.FC = () => {
               placeholder={placeholders[activeTab]}
               rows={1}
               disabled={isLoading}
-              className="flex-1 resize-none px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#0F1117] text-sm text-[#0F172A] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 focus:border-[#4F46E5] max-h-32"
+              className="flex-1 resize-none px-3.5 py-2.5 rounded-xl border border-[#E6E1D6] dark:border-[#243830] bg-[#FAF8F3] dark:bg-[#0F1714] text-sm text-[#14261E] dark:text-white placeholder-[#7D8882] focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]/20 focus:border-[#1B4D3E] max-h-32"
             />
             <button
               type="submit"
@@ -708,7 +708,7 @@ const FeatureWorkspace: React.FC = () => {
                   ? !input.trim()
                   : !sourceText.trim())
               }
-              className="px-4 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 flex-shrink-0"
+              className="px-4 py-2.5 rounded-xl bg-[#1B4D3E] hover:bg-[#143A2F] text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 flex-shrink-0"
             >
               <span>
                 {activeTab === 'ask' || activeTab === 'image' || input.trim() ? 'Send' : 'Generate'}

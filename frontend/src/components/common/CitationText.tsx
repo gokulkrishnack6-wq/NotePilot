@@ -3,7 +3,7 @@ import React from 'react';
 const CITATION_REGEX = /(\[Pages?\s+[\d,\s–-]+\])/gi;
 
 /**
- * Renders inline [Page X] tags as crisp Indigo pill badges.
+ * Renders inline [Page X] tags as soft sage forest-green pill badges.
  */
 export const renderCitationNodes = (text: string): React.ReactNode[] => {
   if (!text) return [];
@@ -14,7 +14,7 @@ export const renderCitationNodes = (text: string): React.ReactNode[] => {
       return (
         <span
           key={idx}
-          className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800 align-baseline whitespace-nowrap"
+          className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-full text-[11px] font-medium bg-[#E8F3EE] text-[#1B4D3E] border border-[#CDE2D8] dark:bg-[#1B3A30] dark:text-[#A7D7C5] dark:border-[#2C5A4A] align-baseline whitespace-nowrap"
         >
           {part.slice(1, -1)}
         </span>
@@ -24,10 +24,6 @@ export const renderCitationNodes = (text: string): React.ReactNode[] => {
   });
 };
 
-/**
- * Pre-processes Markdown so [Page X] tags become styled inline citation links
- * that ReactMarkdown can render via custom `a` component overrides.
- */
 export const formatMarkdownCitations = (markdown: string): string => {
   if (!markdown) return '';
   return markdown.replace(
@@ -37,7 +33,7 @@ export const formatMarkdownCitations = (markdown: string): string => {
 };
 
 export const PageCitationBadge: React.FC<{ label: string }> = ({ label }) => (
-  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800 whitespace-nowrap">
+  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#E8F3EE] text-[#1B4D3E] border border-[#CDE2D8] dark:bg-[#1B3A30] dark:text-[#A7D7C5] dark:border-[#2C5A4A] whitespace-nowrap">
     {label}
   </span>
 );
@@ -51,13 +47,19 @@ export const citationMarkdownComponents = {
   a: ({ href, children, ...props }: any) => {
     if (href === '#np-cite') {
       return (
-        <span className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800 align-baseline whitespace-nowrap no-underline">
+        <span className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-full text-[11px] font-medium bg-[#E8F3EE] text-[#1B4D3E] border border-[#CDE2D8] dark:bg-[#1B3A30] dark:text-[#A7D7C5] dark:border-[#2C5A4A] align-baseline whitespace-nowrap no-underline">
           {children}
         </span>
       );
     }
     return (
-      <a href={href} target="_blank" rel="noreferrer" {...props}>
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        className="text-[#1B4D3E] dark:text-[#86C7AE] underline"
+        {...props}
+      >
         {children}
       </a>
     );
