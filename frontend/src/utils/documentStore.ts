@@ -4,6 +4,7 @@ export interface StudyDocument {
   fileName: string;
   fileType: 'pdf' | 'txt' | 'note';
   fileSize: string;
+  sizeBytes?: number;
   pageCount: number;
   content: string;
   updatedAt: string;
@@ -26,7 +27,7 @@ export const formatFileSize = (bytes: number): string => {
 export const formatRelativeTime = (iso: string): string => {
   const diffMs = Date.now() - new Date(iso).getTime();
   const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'Just now';
+  if (mins < 1) return 'Just uploaded';
   if (mins < 60) return `${mins}m ago`;
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs}h ago`;
@@ -35,9 +36,23 @@ export const formatRelativeTime = (iso: string): string => {
   return new Date(iso).toLocaleDateString();
 };
 
+export const getWordCount = (text: string): number => {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/).length;
+};
+
+export const getTotalStorageBytes = (docs: StudyDocument[]): number => {
+  return docs.reduce((sum, doc) => {
+    if (typeof doc.sizeBytes === 'number' && !Number.isNaN(doc.sizeBytes)) {
+      return sum + doc.sizeBytes;
+    }
+    return sum + new Blob([doc.content || '']).size;
+  }, 0);
+};
+
 export const loadDocuments = (userId?: string): StudyDocument[] => {
   try {
-    // Remove legacy global demo key if it exists from earlier versions
     if (localStorage.getItem(LEGACY_STORAGE_KEY) !== null) {
       localStorage.removeItem(LEGACY_STORAGE_KEY);
     }
@@ -51,7 +66,6 @@ export const loadDocuments = (userId?: string): StudyDocument[] => {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
 
-    // Filter out any legacy sample documents
     return parsed.filter(
       (doc: StudyDocument) => doc && typeof doc.id === 'string' && !doc.id.startsWith('sample-')
     );
@@ -74,6 +88,7 @@ export const addDocument = (doc: StudyDocument, userId?: string): StudyDocument[
   const existing = loadDocuments(userId);
   const next = [doc, ...existing];
   saveDocuments(next, userId);
+  window.dispatchEvent(new Event('notepilot:docs-updated'));
   return next;
 };
 
@@ -81,6 +96,7 @@ export const deleteDocumentById = (id: string, userId?: string): StudyDocument[]
   const existing = loadDocuments(userId);
   const next = existing.filter((d) => d.id !== id);
   saveDocuments(next, userId);
+  window.dispatchEvent(new Event('notepilot:docs-updated'));
   return next;
 };
 
@@ -95,7 +111,6 @@ export const extractTextFromFile = async (file: File): Promise<{ text: string; p
     return { text, pageCount: Math.max(1, Math.ceil(text.length / 2200)) };
   }
 
-  // Try client-side PDF extraction using pdfjs-dist; fall back cleanly if worker is unavailable
   try {
     const pdfjsLib = await import('pdfjs-dist');
     pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;

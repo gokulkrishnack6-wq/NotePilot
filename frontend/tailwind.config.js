@@ -5,20 +5,25 @@ export default {
   theme: {
     extend: {
       colors: {
+        'np-bg': '#F8F9FC',
+        'np-sidebar': '#FCFCFE',
+        'np-card': '#FFFFFF',
+        'np-border': '#E8EAF0',
         'np-indigo': '#4F46E5',
-        'np-indigo-hover': '#4338CA',
+        'np-indigo-light': '#6366F1',
         'np-indigo-soft': '#EEF2FF',
-        'np-indigo-dark': '#818CF8',
-        'np-alabaster': '#FAFAFA',
-        'np-obsidian': '#0F1117',
-        'np-card-dark': '#161822',
-        'np-surface-dark': '#1B1E2B',
-        'np-border-light': '#E5E7EB',
-        'np-border-dark': '#2E3347',
+        'np-dropzone': '#F5F6FF',
+        'np-dark-bg': '#0B0F19',
+        'np-dark-card': '#111827',
+        'np-dark-border': '#1F2937',
       },
       fontFamily: {
         sans: ['"Inter"', 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['"Red Hat Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+      },
+      boxShadow: {
+        'np-card': '0 1px 3px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03)',
+        'np-glow': '0 4px 12px rgba(99, 102, 241, 0.25)',
       },
     },
   },

@@ -9,8 +9,28 @@
   }
 
   body {
-    @apply bg-[#FAFAFA] text-[#0F172A] dark:bg-[#0F1117] dark:text-[#F1F5F9] transition-colors duration-200;
+    @apply bg-[#F8F9FC] text-[#111827] dark:bg-[#0B0F19] dark:text-[#F3F4F6] transition-colors duration-200;
   }
+}
+
+/* Primary Indigo gradient button */
+.np-btn-primary {
+  background: linear-gradient(135deg, #6366F1 0%, #4F46E5 100%);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
+}
+
+.np-btn-primary:hover {
+  background: linear-gradient(135deg, #5558E6 0%, #4338CA 100%);
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.32);
+}
+
+/* Subtle card surface shadow */
+.np-card {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+}
+
+.dark .np-card {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
 /* Crisp custom scrollbars */
@@ -24,7 +44,7 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  @apply bg-slate-300 dark:bg-slate-700 rounded-full;
+  @apply bg-slate-300/80 dark:bg-slate-700 rounded-full;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -44,7 +64,7 @@
 }
 
 .np-fade-in {
-  animation: npFadeIn 0.25s ease-out forwards;
+  animation: npFadeIn 0.22s ease-out forwards;
 }
 
 /* Flashcard 3D flip helper */

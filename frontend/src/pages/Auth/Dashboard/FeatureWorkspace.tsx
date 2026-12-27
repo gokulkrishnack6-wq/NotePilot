@@ -248,9 +248,9 @@ const FeatureWorkspace: React.FC = () => {
   };
 
   return (
-    <div className="h-[calc(100vh-4rem)] bg-[#FAFAFA] dark:bg-[#0F1117] grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+    <div className="h-[calc(100vh-4rem)] bg-[#F8F9FC] dark:bg-[#0B0F19] grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
       {/* Left Pane: PDF / Note Viewer */}
-      <aside className="hidden lg:flex lg:col-span-5 xl:col-span-5 flex-col border-r border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] min-h-0">
+      <aside className="hidden lg:flex lg:col-span-5 xl:col-span-5 flex-col border-r border-[#E8EAF0] dark:border-[#1F2937] bg-white dark:bg-[#111827] min-h-0">
         <div className="h-14 px-4 border-b border-[#E5E7EB] dark:border-[#2E3347] flex items-center justify-between gap-3 flex-shrink-0">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <span className="w-7 h-7 rounded-lg bg-[#EEF2FF] dark:bg-[#312E81] text-[#4F46E5] dark:text-[#A5B4FC] flex items-center justify-center flex-shrink-0">
@@ -301,9 +301,9 @@ const FeatureWorkspace: React.FC = () => {
       </aside>
 
       {/* Right Pane: AI Study Assistant */}
-      <section className="lg:col-span-7 xl:col-span-7 flex flex-col min-h-0 bg-[#FAFAFA] dark:bg-[#0F1117]">
+      <section className="lg:col-span-7 xl:col-span-7 flex flex-col min-h-0 bg-[#F8F9FC] dark:bg-[#0B0F19]">
         {/* Tab Switcher Header */}
-        <div className="h-14 px-4 sm:px-6 border-b border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] flex items-center justify-between gap-3 flex-shrink-0">
+        <div className="h-14 px-4 sm:px-6 border-b border-[#E8EAF0] dark:border-[#1F2937] bg-white dark:bg-[#111827] flex items-center justify-between gap-3 flex-shrink-0">
           <div className="inline-flex p-1 rounded-xl bg-[#F1F5F9] dark:bg-[#1B1E2B] gap-0.5">
             {tabs.map((tab) => (
               <button

@@ -44,7 +44,7 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#0F1117] flex flex-col">
+    <div className="min-h-screen bg-[#F8F9FC] dark:bg-[#0B0F19] flex flex-col">
       {/* Minimal Top Bar */}
       <header className="px-6 h-16 flex items-center justify-between max-w-7xl w-full mx-auto">
         <Link to="/" className="no-underline">
@@ -79,7 +79,7 @@ const LoginPage: React.FC = () => {
 
       {/* Main Content */}
       <main className="flex-1 flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md bg-white dark:bg-[#161822] border border-[#E5E7EB] dark:border-[#2E3347] rounded-2xl p-8 shadow-sm np-fade-in">
+        <div className="w-full max-w-md bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1F2937] rounded-2xl p-8 np-card np-fade-in">
           {/* Segmented Auth Toggle */}
           <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F1F5F9] dark:bg-[#1B1E2B] mb-7">
             <span className="py-2 text-center text-sm font-semibold rounded-lg bg-white dark:bg-[#222536] text-[#0F172A] dark:text-white shadow-sm">
@@ -161,7 +161,7 @@ const LoginPage: React.FC = () => {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full mt-2 py-2.5 px-4 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="w-full mt-2 py-2.5 px-4 rounded-xl np-btn-primary text-white text-sm font-semibold transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {isLoading ? (
                 <>
