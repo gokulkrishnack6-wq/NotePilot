@@ -2,7 +2,7 @@ import { Router, Response } from 'express';
 import multer from 'multer';
 import pdfParse from 'pdf-parse';
 import { AuthRequest, authenticateToken } from '../middlewares/authMiddleware';
-import { simpleRateLimiter } from '../middlewares/rateLimiter';
+import { aiRateLimiter } from '../middlewares/rateLimiter';
 import { generateContentWithFallback, cleanAndTruncateText } from '../utils/geminiClient';
 import { supabase } from '../config/db';
 import { DEFAULT_USER_SUBSCRIPTION } from '../models/User';
@@ -22,7 +22,7 @@ const pdfUpload = multer({
 
 // Apply authentication and rate limiting to all routes in this file
 router.use(authenticateToken);
-router.use(simpleRateLimiter);
+router.use(aiRateLimiter);
 
 /**
  * @route   POST /api/ai/extract-pdf

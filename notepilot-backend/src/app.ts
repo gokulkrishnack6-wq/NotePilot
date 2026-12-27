@@ -14,9 +14,12 @@ import documentRoutes from './routes/documentRoutes';
 import { errorHandler, notFound } from './middlewares/errorHandler';
 
 
-import { simpleRateLimiter } from './middlewares/rateLimiter';
+import { apiRateLimiter } from './middlewares/rateLimiter';
 
 const app = express();
+
+// Trust Render's reverse proxy so req.ip reflects the real client IP
+app.set('trust proxy', 1);
 
 
 app.use(helmet());
@@ -39,8 +42,8 @@ if (process.env.NODE_ENV === 'development') {
   app.use(morgan('combined'));
 }
 
-// Rate limiting
-app.use(simpleRateLimiter);
+// Rate limiting scoped ONLY to /api/* routes (never static files or SPA fallback)
+app.use('/api', apiRateLimiter);
 
 // Static files (for uploaded documents - in production, use cloud storage)
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));

@@ -1,35 +1,49 @@
-
-
 import { Request, Response, NextFunction } from 'express';
 
 const isDev = process.env.NODE_ENV !== 'production';
+const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 
+interface RateLimiterOptions {
+  max: number;
+  windowMs: number;
+}
 
-const MAX_REQUESTS = isDev ? 10000 : 100;  
-const WINDOW_MS = isDev ? 60 * 1000 : 24 * 60 * 60 * 1000; 
+const createRateLimiter = ({ max, windowMs }: RateLimiterOptions) => {
+  const requestCounts = new Map<string, { count: number; startTime: number }>();
 
-const requestCounts = new Map<string, { count: number; startTime: number }>();
+  return (req: Request, res: Response, next: NextFunction) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const record = requestCounts.get(ip);
 
-export const simpleRateLimiter = (req: Request, res: Response, next: NextFunction) => {
-  const ip = req.ip;
+    if (!record || now - record.startTime > windowMs) {
+      requestCounts.set(ip, { count: 1, startTime: now });
+      return next();
+    }
 
-  if (!ip) {
-    return res.status(400).json({ error: 'Could not identify IP address.' });
-  }
+    if (record.count >= max) {
+      return res.status(429).json({
+        error: 'Too many requests. Please try again later.',
+      });
+    }
 
-  const record = requestCounts.get(ip);
-  const now = Date.now();
-
-  if (!record || now - record.startTime > WINDOW_MS) {
-    requestCounts.set(ip, { count: 1, startTime: now });
-    return next();
-  }
-
-  if (record.count >= MAX_REQUESTS) {
-    return res.status(429).json({ error: 'Too many requests. Please try again later.' });
-  }
-
-  record.count++;
-  requestCounts.set(ip, record);
-  next();
+    record.count++;
+    requestCounts.set(ip, record);
+    next();
+  };
 };
+
+// General /api/* limiter: 300 requests per 15 min (high limit in dev)
+export const apiRateLimiter = createRateLimiter({
+  max: isDev ? 10000 : 300,
+  windowMs: isDev ? 60 * 1000 : FIFTEEN_MINUTES_MS,
+});
+
+// Dedicated /api/ai/* limiter: 60 requests per 15 min (high limit in dev)
+export const aiRateLimiter = createRateLimiter({
+  max: isDev ? 10000 : 60,
+  windowMs: isDev ? 60 * 1000 : FIFTEEN_MINUTES_MS,
+});
+
+// Backwards-compatible alias
+export const simpleRateLimiter = aiRateLimiter;
