@@ -111,9 +111,11 @@ export const extractTextFromFile = async (file: File): Promise<{ text: string; p
     return { text, pageCount: Math.max(1, Math.ceil(text.length / 2200)) };
   }
 
+  // 1) Try client-side PDF extraction with Vite-bundled worker
   try {
     const pdfjsLib = await import('pdfjs-dist');
-    pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+    const workerModule = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = workerModule.default;
     const arrayBuffer = await file.arrayBuffer();
     const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
     let fullText = '';
@@ -126,15 +128,29 @@ export const extractTextFromFile = async (file: File): Promise<{ text: string; p
         .join(' ');
       fullText += `\n--- Page ${i} ---\n${pageText}\n`;
     }
-    if (fullText.trim().length > 0) {
+    if (fullText.replace(/---\s*Page\s*\d+\s*---/g, '').trim().length >= 15) {
       return { text: fullText.trim(), pageCount: pdf.numPages };
     }
   } catch (err) {
-    console.warn('PDF text extraction fallback used:', err);
+    console.warn('Browser PDF extraction failed, falling back to server extractor:', err);
   }
 
-  return {
-    text: `Uploaded document: ${file.name}\n\n(Text could not be automatically extracted in the browser. You can paste specific excerpts into the Study Workspace or ask NotePilot AI questions directly.)`,
-    pageCount: 1,
-  };
+  // 2) Fallback: server-side extraction using pdf-parse
+  try {
+    const { extractPdfText } = await import('../api');
+    const { data } = await extractPdfText(file);
+    if (data?.data?.text && data.data.text.trim().length >= 15) {
+      return { text: data.data.text.trim(), pageCount: data.data.pageCount || 1 };
+    }
+  } catch (serverErr: any) {
+    const msg = serverErr?.response?.data?.error;
+    if (msg) {
+      throw new Error(msg);
+    }
+    console.warn('Server PDF extraction failed:', serverErr);
+  }
+
+  throw new Error(
+    'No selectable text found in this PDF (it may be a scanned image PDF). Please paste text excerpts instead.'
+  );
 };

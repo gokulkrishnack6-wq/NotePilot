@@ -1,4 +1,6 @@
 import { Router, Response } from 'express';
+import multer from 'multer';
+import pdfParse from 'pdf-parse';
 import { AuthRequest, authenticateToken } from '../middlewares/authMiddleware';
 import { simpleRateLimiter } from '../middlewares/rateLimiter';
 import { generateContentWithFallback } from '../utils/geminiClient';
@@ -13,10 +15,51 @@ import { generateFlashcards } from '../utils/flashcards';
 import { aiValidation } from '../utils/validation';
 
 const router = Router();
+const pdfUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 },
+});
 
 // Apply authentication and rate limiting to all routes in this file
 router.use(authenticateToken);
 router.use(simpleRateLimiter);
+
+/**
+ * @route   POST /api/ai/extract-pdf
+ * @desc    Extract selectable text from an uploaded PDF server-side
+ * @access  Private
+ */
+router.post('/extract-pdf', pdfUpload.single('file'), async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ error: 'No PDF file uploaded.' });
+    }
+
+    const parsed = await pdfParse(req.file.buffer);
+    const extracted = (parsed.text || '').trim();
+
+    if (!extracted || extracted.length < 15) {
+      return res.status(422).json({
+        error:
+          'No selectable text found in this PDF (it may be a scanned image PDF). Please paste text excerpts instead.',
+      });
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        text: extracted,
+        pageCount: parsed.numpages || 1,
+        wordCount: extracted.split(/\s+/).filter(Boolean).length,
+      },
+    });
+  } catch (error: any) {
+    console.error('Server PDF extract error:', error?.message, error);
+    return res.status(500).json({
+      error: `Failed to extract text from PDF: ${error?.message || 'Unknown error'}`,
+    });
+  }
+});
 
 /**
  * @route   POST /api/ai/ask
@@ -48,8 +91,15 @@ router.post('/ask', async (req: AuthRequest, res: Response) => {
 router.post('/summary', async (req: AuthRequest, res: Response) => {
   try {
     const { text, type = 'paragraph' } = req.body;
-    if (!text || typeof text !== 'string') {
-      return res.status(400).json({ error: "The 'text' field is required and must be a string." });
+    if (!text || typeof text !== 'string' || !text.trim()) {
+      return res.status(400).json({ error: "The 'text' field is required and must be a non-empty string." });
+    }
+
+    if (text.includes('Text could not be automatically extracted in the browser')) {
+      return res.status(400).json({
+        error:
+          'This PDF does not have extracted text yet. Please re-upload the PDF or paste text excerpts directly into the notes pane.',
+      });
     }
 
     let style: 'paragraph' | 'bullet-points' | 'outline' = 'paragraph';
@@ -60,22 +110,31 @@ router.post('/summary', async (req: AuthRequest, res: Response) => {
     const result = await summarizeText(text, { length, style });
 
     const userId = req.user!.id;
-    const { data: chat, error: chatErr } = await supabase
-      .from('chats')
-      .insert({
-        user_id: userId,
-        type: 'summary',
-        input: { text, type },
-        output: { text: result.summary },
-        metadata: { model: 'gemini-3.8-flash' },
-        tags: [],
-        is_bookmarked: false
-      })
-      .select('id')
-      .single();
+    let savedChatId: string | undefined;
 
-    if (chatErr || !chat) {
-      throw chatErr || new Error('Failed to save summary chat');
+    // Persist chat history without failing the summary response if Supabase schema lags
+    try {
+      const { data: chat, error: chatErr } = await supabase
+        .from('chats')
+        .insert({
+          user_id: userId,
+          type: 'summary',
+          input: { text, type },
+          output: { text: result.summary },
+          metadata: { model: 'gemini-3.8-flash' },
+          tags: [],
+          is_bookmarked: false
+        })
+        .select('id')
+        .single();
+
+      if (chatErr) {
+        console.error('Supabase chats insert error (summary):', chatErr.code, chatErr.message, chatErr);
+      } else {
+        savedChatId = chat?.id;
+      }
+    } catch (dbErr: any) {
+      console.error('Unexpected Supabase error saving summary chat:', dbErr?.code, dbErr?.message, dbErr);
     }
 
     res.json({
@@ -83,8 +142,9 @@ router.post('/summary', async (req: AuthRequest, res: Response) => {
       data: {
         summary: result.summary,
         keyPoints: result.keyPoints,
-        originalWordCount: text.split(' ').length,
-        chatId: chat.id
+        importantTerms: result.importantTerms,
+        originalWordCount: result.wordCount,
+        ...(savedChatId ? { chatId: savedChatId } : {})
       }
     });
   } catch (error: any) {

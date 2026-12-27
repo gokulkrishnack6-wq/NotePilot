@@ -128,9 +128,9 @@ const DashboardPage: React.FC = () => {
       const updated = addDocument(newDoc, userId);
       setDocuments(updated);
       toast.success(`"${newDoc.title}" added to your library!`);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      toast.error('Could not process that file. Please try again.');
+      toast.error(err?.message || 'Could not process that file. Please try again.');
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';

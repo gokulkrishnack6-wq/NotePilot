@@ -1,25 +1,109 @@
 import { generateContentWithFallback } from './geminiClient';
 import { GenerationConfig, Part } from '@google/generative-ai';
 
-// Interface for summary generation options
 export interface SummaryOptions {
   length: 'short' | 'medium' | 'long';
   style: 'bullet-points' | 'paragraph' | 'outline';
   focusAreas?: string[];
 }
 
-// Interface for the returned summary object
+export interface SummaryTerm {
+  term: string;
+  definition: string;
+}
+
 export interface SummaryResult {
   summary: string;
   keyPoints: string[];
+  importantTerms: SummaryTerm[];
   wordCount: number;
 }
 
+const stripMarkdownFences = (raw: string): string => {
+  return raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+};
+
+const extractKeyPointsFromText = (raw: string): string[] => {
+  const lines = raw
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => /^([-*•]|\d+\.)\s+/.test(l))
+    .map((l) => l.replace(/^([-*•]|\d+\.)\s+/, '').trim())
+    .filter(Boolean);
+  return lines.slice(0, 8);
+};
+
+const normalizeTerms = (terms: any): SummaryTerm[] => {
+  if (!Array.isArray(terms)) return [];
+  return terms
+    .map((item) => {
+      if (typeof item === 'string') {
+        const [term, ...rest] = item.split(':');
+        return rest.length > 0
+          ? { term: term.trim(), definition: rest.join(':').trim() }
+          : { term: item.trim(), definition: '' };
+      }
+      if (item && typeof item === 'object') {
+        return {
+          term: String(item.term || item.name || '').trim(),
+          definition: String(item.definition || item.meaning || item.description || '').trim(),
+        };
+      }
+      return null;
+    })
+    .filter((t): t is SummaryTerm => Boolean(t && t.term));
+};
+
+const parseSummaryResponse = (responseText: string): {
+  summary: string;
+  keyPoints: string[];
+  importantTerms: SummaryTerm[];
+} => {
+  const cleaned = stripMarkdownFences(responseText);
+
+  // Attempt 1: direct JSON parse
+  try {
+    const parsed = JSON.parse(cleaned);
+    if (parsed && typeof parsed === 'object') {
+      return {
+        summary: String(parsed.summary || parsed.overview || '').trim() || cleaned,
+        keyPoints: Array.isArray(parsed.keyPoints)
+          ? parsed.keyPoints.map((p: any) => (typeof p === 'string' ? p.trim() : JSON.stringify(p))).filter(Boolean)
+          : extractKeyPointsFromText(String(parsed.summary || '')),
+        importantTerms: normalizeTerms(parsed.importantTerms),
+      };
+    }
+  } catch {
+    // Attempt 2: extract first JSON object block if wrapped in prose
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (match) {
+      try {
+        const parsed = JSON.parse(match[0]);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            summary: String(parsed.summary || parsed.overview || '').trim() || cleaned,
+            keyPoints: Array.isArray(parsed.keyPoints)
+              ? parsed.keyPoints.map((p: any) => (typeof p === 'string' ? p.trim() : JSON.stringify(p))).filter(Boolean)
+              : extractKeyPointsFromText(String(parsed.summary || '')),
+            importantTerms: normalizeTerms(parsed.importantTerms),
+          };
+        }
+      } catch {
+        // Fall through to graceful markdown wrapping
+      }
+    }
+  }
+
+  // Attempt 3: graceful fallback wrapping raw text so the user still gets a clean summary
+  return {
+    summary: cleaned,
+    keyPoints: extractKeyPointsFromText(cleaned),
+    importantTerms: [],
+  };
+};
+
 /**
- * Summarizes a given piece of text using the Gemini API.
- * @param text The source text to summarize.
- * @param options Configuration options for the summary.
- * @returns A promise that resolves to a SummaryResult object.
+ * Summarizes a given piece of text using the Gemini API with retry/fallback.
  */
 export const summarizeText = async (
   text: string,
@@ -30,81 +114,99 @@ export const summarizeText = async (
     throw new Error('Cannot summarize empty text. Please provide some notes or document content.');
   }
 
+  if (cleanedText.includes('Text could not be automatically extracted in the browser')) {
+    throw new Error(
+      'This PDF does not have extracted text yet. Please re-upload the PDF or paste text excerpts directly into the notes pane.'
+    );
+  }
+
   try {
     const lengthInstructions = {
-      short: 'in 2-3 concise sentences',
-      medium: 'in one or two detailed paragraphs',
-      long: 'in three to four comprehensive paragraphs'
+      short: 'a concise 2–3 sentence overview',
+      medium: 'a clear 2–4 sentence overview followed by thorough key concepts',
+      long: 'a detailed 3–5 sentence overview covering all major sections thoroughly',
     };
 
     const styleInstructions = {
-      'bullet-points': 'Format the summary as a list of clear bullet points',
-      'paragraph': 'Write the summary in a coherent paragraph format',
-      'outline': 'Create a structured outline of the text for the summary'
+      'bullet-points': 'Emphasize crisp, scannable bullet points.',
+      paragraph: 'Write the overview in clear, coherent prose paragraphs.',
+      outline: 'Structure the overview cleanly like a study outline.',
     };
 
-    const focusInstruction = options.focusAreas?.length 
-      ? `Pay special attention to the following topics: ${options.focusAreas.join(', ')}.` 
+    const focusInstruction = options.focusAreas?.length
+      ? `Pay special attention to: ${options.focusAreas.join(', ')}.`
       : '';
 
-    // 1. Define the system instruction.
     const systemInstruction: Part = {
-      text: "You are an expert at creating clear, concise, and accurate summaries that capture the essential information of a text. Your response must be in JSON format.",
+      text: [
+        'You are an expert academic tutor creating clear, accurate, student-friendly summaries.',
+        'Always respond with valid JSON matching the requested schema.',
+        'Include: (1) a concise Overview (2–4 sentences), (2) 5–8 Key Points/Concepts, and (3) Important Terms & Definitions when present in the text.',
+        'Never invent facts that are not supported by the source text.',
+      ].join(' '),
     };
 
-    // 2. Create the user prompt.
     const prompt = `
-      Summarize the following text ${lengthInstructions[options.length]}.
-      ${styleInstructions[options.style]}.
-      ${focusInstruction}
+Summarize the following study material with ${lengthInstructions[options.length]}.
+${styleInstructions[options.style]}
+${focusInstruction}
 
-      Also, extract between 5 and 7 of the most important key points from the text as a separate list.
+Return a JSON object with:
+- "summary": A concise, student-friendly Overview (2–4 sentences, plain text or clean markdown).
+- "keyPoints": An array of 5–8 concise key points/concepts directly from the text.
+- "importantTerms": An array of objects {"term": "...", "definition": "..."} for key terms found in the text (empty array if none).
 
-      Text to summarize:
-      ---
-      ${cleanedText}
-      ---
-    `;
+Study material:
+---
+${cleanedText.slice(0, 30000)}
+---
+`.trim();
 
-    // 3. Configure the model for JSON output.
     const generationConfig: GenerationConfig = {
-      responseMimeType: "application/json",
+      responseMimeType: 'application/json',
       responseSchema: {
-        type: "OBJECT" as any,
+        type: 'OBJECT' as any,
         properties: {
-          summary: { type: "STRING" as any },
-          keyPoints: { type: "ARRAY" as any, items: { type: "STRING" as any } },
+          summary: { type: 'STRING' as any },
+          keyPoints: { type: 'ARRAY' as any, items: { type: 'STRING' as any } },
+          importantTerms: {
+            type: 'ARRAY' as any,
+            items: {
+              type: 'OBJECT' as any,
+              properties: {
+                term: { type: 'STRING' as any },
+                definition: { type: 'STRING' as any },
+              },
+              required: ['term', 'definition'],
+            },
+          },
         },
-        required: ["summary", "keyPoints"],
+        required: ['summary', 'keyPoints'],
       },
     };
 
-    // 4. Call the API with retry and model fallback.
     const { result } = await generateContentWithFallback(prompt, {
       modelParams: {
         systemInstruction,
         generationConfig,
       },
     });
-    const responseText = result.response.text();
 
+    const responseText = result.response.text();
     if (!responseText) {
       throw new Error('No response from Gemini API');
     }
-    
-    // 5. Parse the response (strip optional markdown fences) and construct the final object.
-    const rawJson = responseText.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-    const aiResult = JSON.parse(rawJson);
+
+    const parsed = parseSummaryResponse(responseText);
 
     return {
-      summary: aiResult.summary,
-      keyPoints: Array.isArray(aiResult.keyPoints) ? aiResult.keyPoints : [],
-      wordCount: cleanedText.split(/\s+/).length, // Calculate word count from original text
+      summary: parsed.summary,
+      keyPoints: parsed.keyPoints,
+      importantTerms: parsed.importantTerms,
+      wordCount: cleanedText.split(/\s+/).filter(Boolean).length,
     };
-
   } catch (err: any) {
     console.error('Gemini summarize error:', err?.status, err?.message, err);
     throw new Error(`Failed to summarize text: ${err?.message || 'Unknown error'}`);
   }
 };
-

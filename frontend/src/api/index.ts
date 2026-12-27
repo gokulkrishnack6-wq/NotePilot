@@ -29,3 +29,14 @@ export const generateFlashcards = (
 	type: 'basic' | 'qa' | 'cloze' = 'basic'
 ) =>
 	apiClient.post<{data: {flashcards: string[]}}>('/ai/flashcards', { content, type });
+
+// Server-side PDF text extraction fallback
+export const extractPdfText = (file: File) => {
+	const formData = new FormData();
+	formData.append('file', file);
+	return apiClient.post<{ data: { text: string; pageCount: number; wordCount: number } }>(
+		'/ai/extract-pdf',
+		formData,
+		{ headers: { 'Content-Type': 'multipart/form-data' } }
+	);
+};

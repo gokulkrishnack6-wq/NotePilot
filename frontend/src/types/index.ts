@@ -18,9 +18,15 @@ export interface AuthResponse {
 }
 
 // Summary Types
+export interface SummaryTerm {
+  term: string;
+  definition: string;
+}
+
 export interface SummaryData {
   summary: string;
   keyPoints: string[];
+  importantTerms?: SummaryTerm[];
 }
 
 // Quiz Types
