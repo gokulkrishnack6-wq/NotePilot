@@ -1,10 +1,10 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import toast from 'react-hot-toast';
 import type { Message, Difficulty } from '../../../types';
 import * as api from '../../../api';
-import { loadDocuments, type StudyDocument } from '../../../utils/documentStore';
+import { loadDocuments, saveDocuments, type StudyDocument } from '../../../utils/documentStore';
 import { AuthContext } from '../../../context/AuthContext';
 
 import SummaryResponse from '../../../components/features/SummaryResponse';
@@ -31,6 +31,33 @@ const FeatureWorkspace: React.FC = () => {
 
   const [activeDocId, setActiveDocId] = useState<string>(initialDoc?.id || '');
   const [sourceText, setSourceText] = useState<string>(initialDoc?.content || '');
+  const notesTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const hasPlaceholderText = sourceText.includes('Text could not be automatically extracted in the browser');
+
+  const handleEditOrPasteNotes = () => {
+    if (hasPlaceholderText) {
+      setSourceText('');
+    }
+    setTimeout(() => notesTextareaRef.current?.focus(), 0);
+  };
+
+  const handleSaveNotes = () => {
+    const cleaned = sourceText.trim();
+    if (!activeDocId) {
+      toast.success('Notes ready! Click Generate to use them.');
+      return;
+    }
+    const updated = allDocs.map((d) =>
+      d.id === activeDocId
+        ? { ...d, content: cleaned, updatedAt: new Date().toISOString() }
+        : d
+    );
+    setAllDocs(updated);
+    saveDocuments(updated, userId);
+    window.dispatchEvent(new Event('notepilot:docs-updated'));
+    toast.success('Notes saved to your document!');
+  };
 
   useEffect(() => {
     const userDocs = loadDocuments(userId);
@@ -282,15 +309,48 @@ const FeatureWorkspace: React.FC = () => {
 
         <div className="flex-1 overflow-y-auto p-5 bg-[#FAFAFA] dark:bg-[#0F1117]">
           <div className="max-w-xl mx-auto bg-white dark:bg-[#161822] border border-[#E5E7EB] dark:border-[#2E3347] rounded-2xl p-5 shadow-sm flex flex-col h-full min-h-[380px]">
-            <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-[#F1F5F9] dark:border-[#222536]">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-[#F1F5F9] dark:border-[#222536]">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
                 Source Notes / Extracted Text
               </span>
-              <span className="text-[11px] font-mono text-[#94A3B8]">
-                {sourceText.trim().split(/\s+/).filter(Boolean).length} words
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleEditOrPasteNotes}
+                  className="px-2 py-1 rounded-md text-[11px] font-medium border border-[#E5E7EB] dark:border-[#374151] bg-[#F8F9FC] dark:bg-[#1F2937] text-[#374151] dark:text-[#D1D5DB] hover:border-[#6366F1] hover:text-[#4F46E5] transition-colors"
+                >
+                  Edit / Paste
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveNotes}
+                  className="px-2 py-1 rounded-md text-[11px] font-semibold bg-[#EEF2FF] dark:bg-[#312E81]/60 text-[#4F46E5] dark:text-[#C7D2FE] hover:bg-[#E0E7FF] transition-colors"
+                >
+                  Save
+                </button>
+                <span className="text-[11px] font-mono text-[#94A3B8]">
+                  {sourceText.trim().split(/\s+/).filter(Boolean).length} words
+                </span>
+              </div>
             </div>
+
+            {hasPlaceholderText && (
+              <div className="mb-3 p-3 rounded-xl bg-[#EEF2FF] dark:bg-[#312E81]/40 border border-[#C7D2FE] dark:border-[#4338CA] flex items-center justify-between gap-3">
+                <p className="text-xs text-[#312E81] dark:text-[#E0E7FF]">
+                  No text was extracted from this PDF. Paste your study notes here to generate summaries, flashcards, and quizzes.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleEditOrPasteNotes}
+                  className="px-2.5 py-1 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-[11px] font-semibold flex-shrink-0 transition-colors"
+                >
+                  Paste text
+                </button>
+              </div>
+            )}
+
             <textarea
+              ref={notesTextareaRef}
               value={sourceText}
               onChange={(e) => setSourceText(e.target.value)}
               placeholder="Paste your lecture notes or document excerpt here…"
