@@ -153,34 +153,87 @@ router.post('/summary-pdf', pdfUpload.single('file'), async (req: AuthRequest, r
 });
 
 /**
- * @route   POST /api/ai/ask
- * @desc    Ask a general question to the Gemini model
- * @access  Private
+ * Shared handler for /api/ai/ask and /api/ai/chat
+ * Keeps PDF context silently in the system instruction so user messages stay clean.
  */
-router.post('/ask', async (req: AuthRequest, res: Response) => {
+const handleAiChat = async (req: AuthRequest, res: Response) => {
   try {
-    const { question } = req.body;
+    const rawQuestion = req.body?.question ?? req.body?.message;
+    const rawContext = req.body?.context ?? req.body?.content ?? '';
+    const docTitle = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
 
-    if (!question || typeof question !== 'string') {
-      return res.status(400).json({ error: "The 'question' field is required and must be a string." });
+    if (!rawQuestion || typeof rawQuestion !== 'string' || !rawQuestion.trim()) {
+      return res.status(400).json({ error: "A non-empty 'message' or 'question' field is required." });
     }
 
-    const trimmedQuestion = cleanAndTruncateText(question, 12000);
-    const { result } = await generateContentWithFallback(trimmedQuestion, {
+    const userMessage = cleanAndTruncateText(rawQuestion, 4000);
+    const pdfContext =
+      typeof rawContext === 'string' &&
+      !rawContext.includes('Text could not be automatically extracted in the browser')
+        ? cleanAndTruncateText(rawContext, 12000)
+        : '';
+
+    const systemInstructionText = pdfContext
+      ? [
+          'You are NotePilot, a helpful AI study tutor.',
+          `Answer the student's question accurately, clearly, and concisely in Markdown based strictly on the provided source document${docTitle ? ` ("${docTitle}")` : ''}.`,
+          'If the answer is not in the document, say so briefly and help if appropriate.',
+          'Do not repeat or dump the entire source document. No filler intro or outro.',
+          '\n--- SOURCE DOCUMENT CONTEXT ---\n' + pdfContext + '\n--- END SOURCE DOCUMENT CONTEXT ---',
+        ].join(' ')
+      : 'You are NotePilot, a helpful AI study tutor. Be clear, concise, and direct in Markdown — no filler intro or outro.';
+
+    const { result } = await generateContentWithFallback(userMessage, {
       maxOutputTokens: 1024,
       modelParams: {
-        systemInstruction: {
-          text: 'Helpful AI study tutor. Be clear, concise, and direct in Markdown — no filler intro or outro.',
-        },
+        systemInstruction: { text: systemInstructionText },
       },
     });
 
-    res.json({ success: true, data: result.response.text() });
-  } catch (error) {
-    console.error('Error in /ask route:', error);
-    res.status(500).json({ error: 'AI request failed' });
+    const answerText = result.response.text();
+    const userId = req.user!.id;
+
+    // Save ONLY the short user message (never the huge PDF context)
+    void Promise.resolve(
+      supabase.from('chats').insert({
+        user_id: userId,
+        type: 'question',
+        input: { text: userMessage },
+        output: { text: answerText },
+        metadata: { model: 'gemini-3.8-flash' },
+        tags: [],
+        is_bookmarked: false,
+      })
+    )
+      .then(({ error: chatErr }) => {
+        if (chatErr) {
+          console.error('Supabase chats insert error (chat):', chatErr.code, chatErr.message);
+        }
+      })
+      .catch((dbErr: any) => {
+        console.error('Unexpected Supabase error saving chat:', dbErr?.message);
+      });
+
+    res.json({ success: true, data: answerText });
+  } catch (error: any) {
+    console.error('Error in /ask|/chat route:', error?.status, error?.message, error);
+    res.status(500).json({ error: error?.message || 'AI request failed' });
   }
-});
+};
+
+/**
+ * @route   POST /api/ai/ask
+ * @desc    Ask a question with optional silent PDF context
+ * @access  Private
+ */
+router.post('/ask', handleAiChat);
+
+/**
+ * @route   POST /api/ai/chat
+ * @desc    Chat with optional silent PDF context
+ * @access  Private
+ */
+router.post('/chat', handleAiChat);
 
 /**
  * @route   POST /api/ai/summary

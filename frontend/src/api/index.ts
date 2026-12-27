@@ -8,7 +8,8 @@ export const registerUser = (data: any) => apiClient.post<AuthResponse>('/auth/r
 export const getProfile = () => apiClient.get('/auth/profile');
 
 // AI Features
-export const askQuestion = (question: string) => apiClient.post('/ai/ask', { question });
+export const askQuestion = (question: string, context?: string, title?: string) =>
+	apiClient.post('/ai/chat', { question, message: question, context, title });
 export const generateSummary = (
 	text: string,
 	type: 'paragraph' | 'keypoints' | 'bullets',

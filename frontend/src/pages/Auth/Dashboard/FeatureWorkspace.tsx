@@ -161,10 +161,13 @@ const FeatureWorkspace: React.FC = () => {
     try {
       let response;
       switch (tab) {
-        case 'ask':
-          response = await api.askQuestion(cleanSource);
+        case 'ask': {
+          const silentContext =
+            sourceText.trim() && !hasPlaceholderText ? sourceText : undefined;
+          response = await api.askQuestion(cleanSource, silentContext, activeDoc?.title);
           addAssistantMessage(response.data.data, 'text');
           break;
+        }
         case 'summary':
           response = await api.generateSummary(cleanSource, summaryType, cleanInstructions);
           addAssistantMessage(response.data.data, 'summary');
@@ -210,12 +213,8 @@ const FeatureWorkspace: React.FC = () => {
     }
 
     if (!typed) return;
-    await runGeneration(
-      activeTab,
-      activeTab === 'ask' && sourceText.trim() && !hasPlaceholderText
-        ? `Context from "${activeDoc?.title || 'my notes'}":\n${sourceText.slice(0, 8000)}\n\nQuestion: ${typed}`
-        : typed
-    );
+    // Pass ONLY the user's typed message as the visible chat prompt; PDF context is sent silently in the background.
+    await runGeneration(activeTab, typed);
   };
 
   const handleGenerateFromDoc = () => {
@@ -299,7 +298,7 @@ const FeatureWorkspace: React.FC = () => {
     summary: "Optional instructions (e.g., 'Focus on key formulas', 'Keep it brief')...",
     flashcards: "Optional instructions (e.g., 'Definitions only', 'Focus on page 2')...",
     quiz: "Optional instructions (e.g., 'Focus on page 1', 'Make it hard', '10 MCQs')...",
-    ask: 'Ask anything about your document or topic…',
+    ask: 'Ask anything about this PDF...',
     image: 'Describe a diagram or visual concept to generate…',
   };
 
@@ -455,12 +454,7 @@ const FeatureWorkspace: React.FC = () => {
                     <button
                       key={chip}
                       type="button"
-                      onClick={() => {
-                        const prompt = sourceText.trim()
-                          ? `Context from "${activeDoc?.title || 'my notes'}":\n${sourceText.slice(0, 3500)}\n\nQuestion: ${chip}`
-                          : chip;
-                        runGeneration('ask', prompt);
-                      }}
+                      onClick={() => runGeneration('ask', chip)}
                       className="px-3.5 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] hover:border-[#4F46E5] hover:text-[#4F46E5] dark:hover:text-[#A5B4FC] transition-colors"
                     >
                       {chip}
@@ -490,7 +484,11 @@ const FeatureWorkspace: React.FC = () => {
             >
               {msg.role === 'user' ? (
                 <div className="max-w-xl px-4 py-3 rounded-2xl rounded-tr-sm bg-[#4F46E5] text-white text-sm leading-relaxed shadow-sm">
-                  {typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content)}
+                  {typeof msg.content === 'string'
+                    ? msg.content.includes('Question:') && msg.content.includes('Context from "')
+                      ? msg.content.split('Question:').pop()?.trim() || msg.content
+                      : msg.content.replace(/---\s*Page\s*\d+\s*---[\s\S]*?(?=\n\n|$)/g, '').trim() || msg.content
+                    : JSON.stringify(msg.content)}
                 </div>
               ) : (
                 <div className="w-full max-w-2xl p-5 rounded-2xl rounded-tl-sm bg-white dark:bg-[#161822] border border-[#E5E7EB] dark:border-[#2E3347] shadow-sm">
