@@ -1,205 +1,190 @@
-
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { loginUser } from '../../api';
 import toast from 'react-hot-toast';
+import BrandLogo from '../../components/common/BrandLogo';
+import { useTheme } from '../../context/ThemeContext';
 
-const LoginPage = () => {
+const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const navigate = useNavigate();
   const auth = useAuth();
+  const { theme, toggleTheme } = useTheme();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
+    setFormError('');
 
+    if (!email.trim() || !password) {
+      setFormError('Please enter both your email and password.');
+      return;
+    }
+
+    setIsLoading(true);
     try {
-      const { data } = await loginUser({ email, password });
+      const { data } = await loginUser({ email: email.trim(), password });
       if (data.success) {
         auth.login(data.data.token, data.data.user);
-        toast.success('Logged in successfully!');
+        toast.success('Welcome back to NotePilot!');
         navigate('/dashboard');
       }
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Failed to log in.');
+      const msg = error.response?.data?.error || 'Failed to log in. Please check your credentials.';
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="relative flex items-center justify-center min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 overflow-hidden">
-      {/* Background blur balls */}
-      <div className="absolute inset-0 overflow-hidden">
-        <div className="absolute top-1/4 left-1/4 w-72 h-72 bg-purple-500/10 rounded-full blur-3xl animate-pulse"></div>
-        <div className="absolute top-3/4 right-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl animate-pulse delay-1000"></div>
-        <div className="absolute top-1/2 left-3/4 w-80 h-80 bg-indigo-500/10 rounded-full blur-3xl animate-pulse delay-2000"></div>
-      </div>
-
-      {/* Floating AI emojis */}
-      <div className="absolute inset-0 pointer-events-none">
-        <div className="absolute top-20 left-10 text-blue-400/20 text-4xl animate-bounce delay-300">🔐</div>
-        <div className="absolute top-32 right-20 text-purple-400/20 text-3xl animate-bounce delay-700">⚡</div>
-        <div className="absolute bottom-40 left-20 text-indigo-400/20 text-4xl animate-bounce delay-1000">🚀</div>
-        <div className="absolute bottom-20 right-10 text-cyan-400/20 text-3xl animate-bounce delay-1500">✨</div>
-      </div>
-
-      {/* Back to home */}
-      <Link
-        to="/"
-        className="absolute top-8 left-8 z-20 flex items-center space-x-2 text-gray-400 hover:text-white transition-all duration-300 group"
-      >
-        <div className="p-2 rounded-full bg-white/10 backdrop-blur-sm group-hover:bg-white/20 transition-all duration-300">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-          </svg>
+    <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#0F1117] flex flex-col">
+      {/* Minimal Top Bar */}
+      <header className="px-6 h-16 flex items-center justify-between max-w-7xl w-full mx-auto">
+        <Link to="/" className="no-underline">
+          <BrandLogo size="md" />
+        </Link>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle color theme"
+            className="w-9 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white flex items-center justify-center transition-colors"
+          >
+            {theme === 'light' ? (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            ) : (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="5" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+              </svg>
+            )}
+          </button>
+          <Link
+            to="/"
+            className="text-sm font-medium text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white no-underline"
+          >
+            Back to home
+          </Link>
         </div>
-        <span className="font-medium">Back to Home</span>
-      </Link>
+      </header>
 
-      {/* Login form card */}
-      <div className="relative z-10 bg-white/10 backdrop-blur-xl p-8 rounded-3xl shadow-2xl w-full max-w-md border border-white/20 animate-fade-in-up">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-purple-600 to-blue-600 rounded-full mb-4 animate-pulse shadow-lg shadow-purple-500/50">
-            <span className="text-2xl text-white">🔑</span>
+      {/* Main Content */}
+      <main className="flex-1 flex items-center justify-center px-4 py-12">
+        <div className="w-full max-w-md bg-white dark:bg-[#161822] border border-[#E5E7EB] dark:border-[#2E3347] rounded-2xl p-8 shadow-sm np-fade-in">
+          {/* Segmented Auth Toggle */}
+          <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F1F5F9] dark:bg-[#1B1E2B] mb-7">
+            <span className="py-2 text-center text-sm font-semibold rounded-lg bg-white dark:bg-[#222536] text-[#0F172A] dark:text-white shadow-sm">
+              Log in
+            </span>
+            <Link
+              to="/register"
+              className="py-2 text-center text-sm font-medium rounded-lg text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white no-underline transition-colors"
+            >
+              Sign up
+            </Link>
           </div>
-          <h2 className="text-3xl font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-blue-400 bg-clip-text text-transparent mb-2">
-            Welcome Back
-          </h2>
-          <p className="text-gray-400 text-sm">Sign in to continue with NotePilot</p>
-          <div className="h-1 w-24 bg-gradient-to-r from-purple-500 to-blue-500 mx-auto rounded-full mt-4 animate-pulse"></div>
-        </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Email */}
-          <div className="animate-fade-in-up delay-300">
-            <label className="block text-gray-300 text-sm font-medium mb-2">Email Address</label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                <svg className="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207" />
-                </svg>
-              </div>
+          <div className="mb-6">
+            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] dark:text-white">
+              Welcome back
+            </h1>
+            <p className="text-sm text-[#64748B] dark:text-[#94A3B8] mt-1">
+              Sign in to continue to your NotePilot workspace.
+            </p>
+          </div>
+
+          {formError && (
+            <div className="mb-5 p-3.5 rounded-xl bg-[#FEE2E2] dark:bg-[#7F1D1D]/30 border border-[#FECACA] dark:border-[#7F1D1D] text-sm text-[#DC2626] dark:text-[#FCA5A5]">
+              {formError}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#334155] dark:text-[#CBD5E1] mb-1.5">
+                Email address
+              </label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                placeholder="Enter your email"
-                className="w-full pl-12 pr-4 py-4 bg-white/10 border border-white/20 rounded-2xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-transparent transition-all duration-300 backdrop-blur-sm"
+                autoComplete="email"
+                placeholder="you@university.edu"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#0F1117] text-sm text-[#0F172A] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 focus:border-[#4F46E5] transition-colors"
               />
             </div>
-          </div>
 
-          {/* Password */}
-          <div className="animate-fade-in-up delay-500">
-            <label className="block text-gray-300 text-sm font-medium mb-2">Password</label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                <svg className="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                </svg>
+            <div>
+              <label className="block text-xs font-semibold text-[#334155] dark:text-[#CBD5E1] mb-1.5">
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  className="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#0F1117] text-sm text-[#0F172A] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 focus:border-[#4F46E5] transition-colors"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+                >
+                  {showPassword ? (
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M13.875 18.825A10.05 10.05 0 0 1 12 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 0 1 1.563-3.029m5.858.908a3 3 0 1 1 4.243 4.243M9.878 9.878l4.242 4.242M3 3l18 18" />
+                    </svg>
+                  ) : (
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                    </svg>
+                  )}
+                </button>
               </div>
-              <input
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                placeholder="Enter your password"
-                className="w-full pl-12 pr-12 py-4 bg-white/10 border border-white/20 rounded-2xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-transparent transition-all duration-300 backdrop-blur-sm"
-              />
-              {/* Show/Hide toggle */}
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-white transition-colors duration-200"
-              >
-                {showPassword ? '🙈' : '👁️'}
-              </button>
             </div>
-          </div>
 
-          {/* Button */}
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full py-4 px-6 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-2xl font-bold text-lg hover:from-purple-700 hover:to-blue-700 transition-all duration-300 transform hover:scale-105 hover:shadow-2xl hover:shadow-purple-500/25 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none animate-fade-in-up delay-700 relative overflow-hidden group"
-          >
-            {isLoading && <div className="absolute inset-0 bg-gradient-to-r from-purple-400/20 to-blue-400/20 animate-pulse"></div>}
-            <span className="relative z-10 flex items-center justify-center space-x-2">
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full mt-2 py-2.5 px-4 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
               {isLoading ? (
                 <>
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                  <span>Signing you in...</span>
+                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Signing in...
                 </>
               ) : (
-                <>
-                  <span>Sign In</span>
-                  <svg className="w-5 h-5 group-hover:translate-x-1 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
-                  </svg>
-                </>
+                'Log in'
               )}
-            </span>
-          </button>
-        </form>
+            </button>
+          </form>
 
-        {/* Register link */}
-        <div className="text-center mt-8 animate-fade-in-up delay-900">
-          <p className="text-gray-400">
+          <p className="text-center text-sm text-[#64748B] dark:text-[#94A3B8] mt-6">
             Don&apos;t have an account?{' '}
-            <Link to="/register" className="text-purple-400 hover:text-purple-300 font-semibold transition-colors duration-200 hover:underline">
-              Create Account
+            <Link
+              to="/register"
+              className="text-[#4F46E5] dark:text-[#818CF8] font-semibold hover:underline no-underline"
+            >
+              Create one free
             </Link>
           </p>
         </div>
-
-        {/* AI hints */}
-        <div className="flex justify-center space-x-6 mt-8 opacity-60 animate-fade-in-up delay-1000">
-          <div className="text-center">
-            <div className="text-lg mb-1">🧠</div>
-            <div className="text-xs text-gray-500">Smart AI</div>
-          </div>
-          <div className="text-center">
-            <div className="text-lg mb-1">📚</div>
-            <div className="text-xs text-gray-500">Study Tools</div>
-          </div>
-          <div className="text-center">
-            <div className="text-lg mb-1">⚡</div>
-            <div className="text-xs text-gray-500">Fast Learning</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Animations */}
-  <style>{`
-        @keyframes fade-in-up {
-          from {
-            opacity: 0;
-            transform: translateY(30px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        .animate-fade-in-up {
-          animation: fade-in-up 0.8s ease-out forwards;
-        }
-        .delay-300 { animation-delay: 300ms; }
-        .delay-500 { animation-delay: 500ms; }
-        .delay-700 { animation-delay: 700ms; }
-        .delay-900 { animation-delay: 900ms; }
-        .delay-1000 { animation-delay: 1000ms; }
-        .delay-1500 { animation-delay: 1500ms; }
-        .delay-2000 { animation-delay: 2000ms; }
-      `}</style>
+      </main>
     </div>
   );
 };

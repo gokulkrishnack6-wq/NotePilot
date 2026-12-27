@@ -1,20 +1,49 @@
-import React, { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
+import ReactMarkdown from 'react-markdown';
+import toast from 'react-hot-toast';
 import type { Message, Difficulty } from '../../../types';
 import * as api from '../../../api';
-import toast from 'react-hot-toast';
+import { loadDocuments, type StudyDocument } from '../../../utils/documentStore';
 
 import SummaryResponse from '../../../components/features/SummaryResponse';
 import QuizResponse from '../../../components/features/QuizResponse';
 import FlashcardsResponse from '../../../components/features/FlashcardsResponse';
-import ReactMarkdown from 'react-markdown';
 
-const FeatureWorkspace = () => {
-  const { featureId } = useParams<{ featureId: string }>();
+type WorkspaceTab = 'summary' | 'flashcards' | 'quiz' | 'ask' | 'image';
+
+const STARTER_PROMPTS = [
+  'Explain the key concepts simply',
+  'What are the most likely exam questions?',
+  'Give me a real-world analogy for this topic',
+];
+
+const FeatureWorkspace: React.FC = () => {
+  const { featureId, docId } = useParams<{ featureId?: string; docId?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [allDocs] = useState<StudyDocument[]>(() => loadDocuments());
+  const initialDoc =
+    (docId && allDocs.find((d) => d.id === docId)) || allDocs[0] || undefined;
+
+  const [activeDocId, setActiveDocId] = useState<string>(initialDoc?.id || '');
+  const [sourceText, setSourceText] = useState<string>(initialDoc?.content || '');
+
+  const deriveInitialTab = (): WorkspaceTab => {
+    const qTab = searchParams.get('tab') as WorkspaceTab | null;
+    if (qTab && ['summary', 'flashcards', 'quiz', 'ask', 'image'].includes(qTab)) return qTab;
+    if (featureId && ['summary', 'flashcards', 'quiz', 'ask', 'image'].includes(featureId)) {
+      return featureId as WorkspaceTab;
+    }
+    return 'summary';
+  };
+
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(deriveInitialTab);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [summaryType, setSummaryType] = useState<'paragraph' | 'keypoints' | 'bullets'>('paragraph');
+
+  const [summaryType, setSummaryType] = useState<'paragraph' | 'keypoints' | 'bullets'>('keypoints');
   const [quizOptions, setQuizOptions] = useState<{
     numberOfQuestions: number;
     difficulty: Difficulty;
@@ -26,27 +55,69 @@ const FeatureWorkspace = () => {
   });
   const [flashcardType, setFlashcardType] = useState<'basic' | 'qa' | 'cloze'>('basic');
 
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim()) return;
+  const activeDoc = allDocs.find((d) => d.id === activeDocId);
+
+  useEffect(() => {
+    if (featureId && ['summary', 'flashcards', 'quiz', 'ask', 'image'].includes(featureId)) {
+      setActiveTab(featureId as WorkspaceTab);
+    }
+  }, [featureId]);
+
+  const handleSelectDoc = (id: string) => {
+    setActiveDocId(id);
+    const found = allDocs.find((d) => d.id === id);
+    if (found) setSourceText(found.content);
+  };
+
+  const handleTabChange = (tab: WorkspaceTab) => {
+    setActiveTab(tab);
+    setSearchParams({ tab });
+  };
+
+  const addAssistantMessage = (content: any, type: Message['type']) => {
+    setMessages((prev) => [
+      ...prev,
+      { id: `${Date.now()}-${Math.random()}`, role: 'assistant', content, type },
+    ]);
+  };
+
+  const runGeneration = async (tab: WorkspaceTab, promptText: string) => {
+    const clean = promptText.trim();
+    if (!clean) {
+      toast.error('Please add some notes or type a prompt first.');
+      return;
+    }
+
     setIsLoading(true);
-    const userMessage: Message = { id: Date.now().toString(), role: 'user', content: input, type: 'text' };
-    setMessages(prev => [...prev, userMessage]);
-    setInput('');
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `${Date.now()}-u`,
+        role: 'user',
+        content:
+          tab === 'ask' || tab === 'image'
+            ? clean
+            : clean.length > 220
+            ? `${clean.slice(0, 220)}…`
+            : clean,
+        type: 'text',
+      },
+    ]);
+
     try {
       let response;
-      switch (featureId) {
+      switch (tab) {
         case 'ask':
-          response = await api.askQuestion(input);
+          response = await api.askQuestion(clean);
           addAssistantMessage(response.data.data, 'text');
           break;
         case 'summary':
-          response = await api.generateSummary(input, summaryType);
+          response = await api.generateSummary(clean, summaryType);
           addAssistantMessage(response.data.data, 'summary');
           break;
         case 'quiz':
           response = await api.generateQuiz(
-            input,
+            clean,
             quizOptions.numberOfQuestions,
             quizOptions.difficulty,
             quizOptions.questionType
@@ -54,18 +125,16 @@ const FeatureWorkspace = () => {
           addAssistantMessage(response.data.data, 'quiz');
           break;
         case 'flashcards':
-          response = await api.generateFlashcards(input, flashcardType);
+          response = await api.generateFlashcards(clean, flashcardType);
           addAssistantMessage(response.data.data, 'flashcards');
           break;
         case 'image':
-          response = await api.generateImage(input);
+          response = await api.generateImage(clean);
           addAssistantMessage(response.data.data, 'image');
           break;
-        default:
-          throw new Error('Unknown feature');
       }
     } catch (error: any) {
-      const errorMessage = error.response?.data?.error || 'An error occurred.';
+      const errorMessage = error.response?.data?.error || 'An error occurred. Please check your backend connection.';
       toast.error(errorMessage);
       addAssistantMessage(errorMessage, 'error');
     } finally {
@@ -73,36 +142,47 @@ const FeatureWorkspace = () => {
     }
   };
 
-  const addAssistantMessage = (content: any, type: Message['type']) => {
-    const assistantMessage: Message = { id: Date.now().toString(), role: 'assistant', content, type };
-    setMessages(prev => [...prev, assistantMessage]);
+  const handleSendMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const toSend = input.trim();
+    if (!toSend) return;
+    setInput('');
+    await runGeneration(
+      activeTab,
+      activeTab === 'ask' && sourceText.trim()
+        ? `Context from "${activeDoc?.title || 'my notes'}":\n${sourceText.slice(0, 3500)}\n\nQuestion: ${toSend}`
+        : toSend
+    );
+  };
+
+  const handleGenerateFromDoc = () => {
+    if (!sourceText.trim()) {
+      toast.error('Paste some notes or select a document on the left first.');
+      return;
+    }
+    runGeneration(activeTab, sourceText);
   };
 
   const renderMessageContent = (message: Message) => {
     switch (message.type) {
       case 'text':
         return (
-          <div className="p-6">
-            <div className="prose prose-lg prose-slate dark:prose-invert max-w-none">
-              <div className="text-slate-800 dark:text-slate-100 leading-relaxed">
-                <ReactMarkdown>{message.content}</ReactMarkdown>
-              </div>
-            </div>
+          <div className="prose prose-sm prose-slate dark:prose-invert max-w-none leading-relaxed">
+            <ReactMarkdown>{message.content}</ReactMarkdown>
           </div>
         );
       case 'summary':
-        return <SummaryResponse data={message.content} />;
+        return <SummaryResponse data={message.content} title={activeDoc?.title || 'NotePilot Summary'} />;
       case 'quiz':
         return <QuizResponse data={message.content} />;
       case 'flashcards':
-        // Map string[] to Flashcard[] for FlashcardsResponse
         return (
           <FlashcardsResponse
             data={{
               flashcards: Array.isArray(message.content.flashcards)
-                ? message.content.flashcards.map(f =>
+                ? message.content.flashcards.map((f: any) =>
                     typeof f === 'string'
-                      ? { front: f, back: '', difficulty: 'easy', tags: [] }
+                      ? { front: f, back: '', difficulty: 'medium', tags: [] }
                       : f
                   )
                 : [],
@@ -111,158 +191,314 @@ const FeatureWorkspace = () => {
         );
       case 'image':
         return (
-          <div className="flex flex-col items-center space-y-4">
+          <div className="flex flex-col items-center gap-3">
             <img
               src={message.content.imageUrl}
-              alt="Generated"
-              className="rounded-xl max-w-md w-full shadow-xl border border-slate-200 dark:border-slate-700 hover:scale-105 transition-transform duration-300"
+              alt="Generated study visual"
+              className="rounded-xl max-w-md w-full border border-[#E5E7EB] dark:border-[#2E3347] shadow-sm"
             />
             <button
-              className="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white px-6 py-3 rounded-lg font-medium shadow-md hover:shadow-lg transition-all duration-200 transform hover:scale-105 flex items-center space-x-2"
+              type="button"
               onClick={() => {
                 navigator.clipboard.writeText(message.content.imageUrl);
                 toast.success('Image URL copied to clipboard!');
               }}
+              className="px-4 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition-colors"
             >
-              <span>📋</span>
-              <span>Copy Image URL</span>
+              Copy Image URL
             </button>
           </div>
         );
       case 'error':
         return (
-          <div className="p-6">
-            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4">
-              <div className="flex items-start space-x-3">
-                <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-red-100 dark:bg-red-800 rounded-full flex items-center justify-center">
-                    <span className="text-red-600 dark:text-red-400">❌</span>
-                  </div>
-                </div>
-                <div className="flex-1">
-                  <h4 className="font-semibold text-red-800 dark:text-red-200 mb-1">Error occurred</h4>
-                  <p className="text-red-700 dark:text-red-300 text-sm leading-relaxed">{message.content}</p>
-                </div>
-              </div>
-            </div>
+          <div className="p-3.5 rounded-xl bg-[#FEE2E2] dark:bg-[#7F1D1D]/30 border border-[#FECACA] dark:border-[#7F1D1D] text-sm text-[#DC2626] dark:text-[#FCA5A5]">
+            {message.content}
           </div>
         );
       default:
-        return (
-          <div className="p-6">
-            <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-4">
-              <div className="flex items-center space-x-3">
-                <span className="text-yellow-600 dark:text-yellow-400 text-xl">⚠️</span>
-                <p className="text-yellow-800 dark:text-yellow-200 font-medium">Unsupported message type</p>
-              </div>
-            </div>
-          </div>
-        );
+        return null;
     }
   };
 
-  // Feature titles and prompts
-  const featureTitles: Record<string, string> = {
-    ask: '🤖 Ask AI',
-    summary: '📄 Generate Summary',
-    quiz: '❓ Quiz Generator',
-    flashcards: '🗂️ Flashcards',
-    image: '🎨 Image Generation',
-  };
-  const featurePrompts: Record<string, string> = {
-    ask: 'Type your question...',
-    summary: 'Paste text to summarize...',
-    quiz: 'Paste text to generate quiz...',
-    flashcards: 'Paste text to generate flashcards...',
-    image: 'Describe the image you want...',
-  };
+  const tabs: { id: WorkspaceTab; label: string }[] = [
+    { id: 'summary', label: 'Summary' },
+    { id: 'flashcards', label: 'Flashcards' },
+    { id: 'quiz', label: 'Quiz' },
+    { id: 'ask', label: 'AI Chat' },
+    ...(activeTab === 'image' ? [{ id: 'image' as WorkspaceTab, label: 'Image' }] : []),
+  ];
 
-  const getFeatureGradient = (featureId: string) => {
-    const gradients: Record<string, string> = {
-      ask: 'from-blue-600 to-indigo-600',
-      summary: 'from-emerald-600 to-teal-600',
-      quiz: 'from-purple-600 to-pink-600',
-      flashcards: 'from-orange-600 to-red-600',
-      image: 'from-violet-600 to-purple-600',
-    };
-    return gradients[featureId] || 'from-indigo-600 to-purple-600';
+  const placeholders: Record<WorkspaceTab, string> = {
+    summary: 'Paste extra notes to summarize, or click "Generate from document" above…',
+    flashcards: 'Paste study material to create flashcards…',
+    quiz: 'Paste content to generate quiz questions…',
+    ask: 'Ask anything about your document or topic…',
+    image: 'Describe a diagram or visual concept to generate…',
   };
 
   return (
-    <div className="flex flex-col h-screen bg-gradient-to-br from-slate-50 via-white to-slate-100 dark:from-slate-900 dark:via-slate-800 dark:to-slate-900">
-      {/* Header */}
-      <div className="flex-shrink-0 p-6 border-b border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm">
-        <div className="flex items-center space-x-3">
-          <div className={`w-12 h-12 rounded-xl bg-gradient-to-r ${getFeatureGradient(featureId || 'ask')} flex items-center justify-center shadow-lg`}>
-            <span className="text-2xl">
-              {featureId === 'ask' ? '🤖' : featureId === 'summary' ? '📄' : featureId === 'quiz' ? '❓' : featureId === 'flashcards' ? '🗂️' : '🎨'}
+    <div className="h-[calc(100vh-4rem)] bg-[#FAFAFA] dark:bg-[#0F1117] grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+      {/* Left Pane: PDF / Note Viewer */}
+      <aside className="hidden lg:flex lg:col-span-5 xl:col-span-5 flex-col border-r border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] min-h-0">
+        <div className="h-14 px-4 border-b border-[#E5E7EB] dark:border-[#2E3347] flex items-center justify-between gap-3 flex-shrink-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <span className="w-7 h-7 rounded-lg bg-[#EEF2FF] dark:bg-[#312E81] text-[#4F46E5] dark:text-[#A5B4FC] flex items-center justify-center flex-shrink-0">
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+              </svg>
             </span>
+            <select
+              value={activeDocId}
+              onChange={(e) => handleSelectDoc(e.target.value)}
+              aria-label="Select study document"
+              className="w-full text-xs font-semibold bg-transparent text-[#0F172A] dark:text-white border-none focus:ring-0 truncate cursor-pointer pr-6"
+            >
+              {allDocs.map((d) => (
+                <option key={d.id} value={d.id} className="bg-white dark:bg-[#161822] text-[#0F172A] dark:text-white">
+                  {d.title}
+                </option>
+              ))}
+              {allDocs.length === 0 && <option value="">No documents uploaded</option>}
+            </select>
           </div>
-          <div>
-            <h2 className="text-2xl font-bold bg-gradient-to-r from-slate-900 to-slate-600 dark:from-white dark:to-slate-300 bg-clip-text text-transparent">
-              {featureTitles[featureId || 'ask']}
-            </h2>
-            <p className="text-slate-500 dark:text-slate-400 text-sm">AI-powered assistance at your fingertips</p>
+          {activeDoc && (
+            <span className="text-[11px] font-mono text-[#64748B] dark:text-[#94A3B8] flex-shrink-0">
+              {activeDoc.pageCount}p
+            </span>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5 bg-[#FAFAFA] dark:bg-[#0F1117]">
+          <div className="max-w-xl mx-auto bg-white dark:bg-[#161822] border border-[#E5E7EB] dark:border-[#2E3347] rounded-2xl p-5 shadow-sm flex flex-col h-full min-h-[380px]">
+            <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-[#F1F5F9] dark:border-[#222536]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
+                Source Notes / Extracted Text
+              </span>
+              <span className="text-[11px] font-mono text-[#94A3B8]">
+                {sourceText.trim().split(/\s+/).filter(Boolean).length} words
+              </span>
+            </div>
+            <textarea
+              value={sourceText}
+              onChange={(e) => setSourceText(e.target.value)}
+              placeholder="Paste your lecture notes or document excerpt here…"
+              className="flex-1 w-full resize-none bg-transparent border-none focus:ring-0 text-sm leading-relaxed text-[#334155] dark:text-[#CBD5E1] placeholder-[#94A3B8] p-0"
+            />
           </div>
         </div>
-      </div>
+      </aside>
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-4">
-        {messages.length === 0 && (
-          <div className="flex items-center justify-center h-full">
-            <div className="text-center max-w-md">
-              <div className={`w-16 h-16 rounded-full bg-gradient-to-r ${getFeatureGradient(featureId || 'ask')} flex items-center justify-center mx-auto mb-4 shadow-lg`}>
-                <span className="text-3xl">
-                  {featureId === 'ask' ? '🤖' : featureId === 'summary' ? '📄' : featureId === 'quiz' ? '❓' : featureId === 'flashcards' ? '🗂️' : '🎨'}
-                </span>
-              </div>
-              <h3 className="text-xl font-semibold text-slate-700 dark:text-slate-300 mb-2">
-                Ready to help you learn!
-              </h3>
-              <p className="text-slate-500 dark:text-slate-400">
-                Start by typing your {featureId === 'ask' ? 'question' : featureId === 'image' ? 'description' : 'content'} below.
-              </p>
-            </div>
+      {/* Right Pane: AI Study Assistant */}
+      <section className="lg:col-span-7 xl:col-span-7 flex flex-col min-h-0 bg-[#FAFAFA] dark:bg-[#0F1117]">
+        {/* Tab Switcher Header */}
+        <div className="h-14 px-4 sm:px-6 border-b border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] flex items-center justify-between gap-3 flex-shrink-0">
+          <div className="inline-flex p-1 rounded-xl bg-[#F1F5F9] dark:bg-[#1B1E2B] gap-0.5">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleTabChange(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  activeTab === tab.id
+                    ? 'bg-white dark:bg-[#222536] text-[#4F46E5] dark:text-[#A5B4FC] shadow-sm'
+                    : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
-        )}
 
-        {messages.map(msg => (
-          <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} animate-fade-in`}>
-            <div className={`max-w-4xl ${msg.role === 'user' ? 'ml-12' : 'mr-12'}`}>
+          {activeTab !== 'ask' && activeTab !== 'image' && (
+            <button
+              type="button"
+              onClick={handleGenerateFromDoc}
+              disabled={isLoading || !sourceText.trim()}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              Generate from doc
+            </button>
+          )}
+        </div>
+
+        {/* Thread / Output Area */}
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 space-y-4">
+          {messages.length === 0 && (
+            <div className="max-w-lg mx-auto my-8 text-center space-y-5">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-[#EEF2FF] dark:bg-[#312E81] text-[#4F46E5] dark:text-[#A5B4FC] flex items-center justify-center">
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-[#0F172A] dark:text-white">
+                  {activeTab === 'summary' && 'Ready to summarize your notes'}
+                  {activeTab === 'flashcards' && 'Ready to build active-recall flashcards'}
+                  {activeTab === 'quiz' && 'Ready to generate an adaptive quiz'}
+                  {activeTab === 'ask' && 'Ask NotePilot anything'}
+                  {activeTab === 'image' && 'Create a study visual'}
+                </h2>
+                <p className="text-sm text-[#64748B] dark:text-[#94A3B8] mt-1">
+                  {activeTab === 'ask'
+                    ? 'Pick a starter prompt below or type your own question.'
+                    : 'Click the button below to generate from your active document, or paste custom text in the composer.'}
+                </p>
+              </div>
+
+              {activeTab === 'ask' ? (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {STARTER_PROMPTS.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => {
+                        const prompt = sourceText.trim()
+                          ? `Context from "${activeDoc?.title || 'my notes'}":\n${sourceText.slice(0, 3500)}\n\nQuestion: ${chip}`
+                          : chip;
+                        runGeneration('ask', prompt);
+                      }}
+                      className="px-3.5 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] hover:border-[#4F46E5] hover:text-[#4F46E5] dark:hover:text-[#A5B4FC] transition-colors"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              ) : activeTab !== 'image' ? (
+                <button
+                  type="button"
+                  onClick={handleGenerateFromDoc}
+                  disabled={isLoading || !sourceText.trim()}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-50"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                  </svg>
+                  Generate {activeTab === 'summary' ? 'Summary' : activeTab === 'flashcards' ? 'Flashcards' : 'Quiz'} from Document
+                </button>
+              ) : null}
+            </div>
+          )}
+
+          {messages.map((msg) => (
+            <div
+              key={msg.id}
+              className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} np-fade-in`}
+            >
               {msg.role === 'user' ? (
-                <div className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-4 rounded-2xl rounded-tr-md shadow-lg">
-                  <p className="font-medium">{typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content)}</p>
+                <div className="max-w-xl px-4 py-3 rounded-2xl rounded-tr-sm bg-[#4F46E5] text-white text-sm leading-relaxed shadow-sm">
+                  {typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content)}
                 </div>
               ) : (
-                <div className="bg-white dark:bg-slate-800 rounded-2xl rounded-tl-md shadow-lg border border-slate-200 dark:border-slate-700">
+                <div className="w-full max-w-2xl p-5 rounded-2xl rounded-tl-sm bg-white dark:bg-[#161822] border border-[#E5E7EB] dark:border-[#2E3347] shadow-sm">
                   {renderMessageContent(msg)}
                 </div>
               )}
             </div>
-          </div>
-        ))}
+          ))}
 
-        {isLoading && (
-          <div className="flex justify-start animate-fade-in">
-            <div className="bg-white dark:bg-slate-800 rounded-2xl rounded-tl-md shadow-lg border border-slate-200 dark:border-slate-700 p-6 max-w-xs">
-              <div className="flex items-center space-x-3">
-                <div className="flex space-x-1">
-                  <div className="w-2 h-2 bg-indigo-500 rounded-full animate-bounce delay-0"></div>
-                  <div className="w-2 h-2 bg-purple-500 rounded-full animate-bounce delay-1"></div>
-                  <div className="w-2 h-2 bg-pink-500 rounded-full animate-bounce delay-2"></div>
-                </div>
-                <p className="text-slate-600 dark:text-slate-400 font-medium">AI is thinking...</p>
+          {isLoading && (
+            <div className="flex justify-start np-fade-in">
+              <div className="px-4 py-3.5 rounded-2xl rounded-tl-sm bg-white dark:bg-[#161822] border border-[#E5E7EB] dark:border-[#2E3347] flex items-center gap-2.5 shadow-sm">
+                <span className="flex gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-bounce" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-bounce [animation-delay:120ms]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5] animate-bounce [animation-delay:240ms]" />
+                </span>
+                <span className="text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">
+                  NotePilot is thinking…
+                </span>
               </div>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
 
-      {/* Input Form */}
-      <div className="flex-shrink-0 p-6 border-t border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm">
-        <form onSubmit={handleSendMessage} className="flex flex-wrap gap-3 items-end">
-          <div className="flex-1 min-w-0">
+        {/* Sticky Composer */}
+        <div className="border-t border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] px-4 sm:px-6 py-3.5 flex-shrink-0">
+          {/* Feature-specific controls */}
+          {(activeTab === 'summary' || activeTab === 'quiz' || activeTab === 'flashcards') && (
+            <div className="flex flex-wrap items-center gap-2 mb-2.5">
+              {activeTab === 'summary' && (
+                <select
+                  value={summaryType}
+                  onChange={(e) => setSummaryType(e.target.value as 'paragraph' | 'keypoints' | 'bullets')}
+                  disabled={isLoading}
+                  className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#1B1E2B] text-[#334155] dark:text-[#CBD5E1] focus:border-[#4F46E5] focus:ring-0"
+                >
+                  <option value="keypoints">Key Points</option>
+                  <option value="paragraph">Paragraph</option>
+                  <option value="bullets">Bullet List</option>
+                </select>
+              )}
+
+              {activeTab === 'quiz' && (
+                <>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={quizOptions.numberOfQuestions}
+                    onChange={(e) =>
+                      setQuizOptions((q) => ({ ...q, numberOfQuestions: Number(e.target.value) }))
+                    }
+                    disabled={isLoading}
+                    title="Number of questions"
+                    className="w-16 px-2 py-1 rounded-lg text-xs font-medium text-center border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#1B1E2B] text-[#334155] dark:text-[#CBD5E1] focus:border-[#4F46E5] focus:ring-0"
+                  />
+                  <select
+                    value={quizOptions.difficulty}
+                    onChange={(e) =>
+                      setQuizOptions((q) => ({ ...q, difficulty: e.target.value as Difficulty }))
+                    }
+                    disabled={isLoading}
+                    className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#1B1E2B] text-[#334155] dark:text-[#CBD5E1] focus:border-[#4F46E5] focus:ring-0"
+                  >
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                  <select
+                    value={quizOptions.questionType}
+                    onChange={(e) =>
+                      setQuizOptions((q) => ({
+                        ...q,
+                        questionType: e.target.value as
+                          | 'multiple-choice'
+                          | 'true-false'
+                          | 'short-answer'
+                          | 'mixed',
+                      }))
+                    }
+                    disabled={isLoading}
+                    className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#1B1E2B] text-[#334155] dark:text-[#CBD5E1] focus:border-[#4F46E5] focus:ring-0"
+                  >
+                    <option value="multiple-choice">Multiple Choice</option>
+                    <option value="true-false">True / False</option>
+                    <option value="short-answer">Short Answer</option>
+                    <option value="mixed">Mixed</option>
+                  </select>
+                </>
+              )}
+
+              {activeTab === 'flashcards' && (
+                <select
+                  value={flashcardType}
+                  onChange={(e) => setFlashcardType(e.target.value as 'basic' | 'qa' | 'cloze')}
+                  disabled={isLoading}
+                  className="px-2.5 py-1 rounded-lg text-xs font-medium border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#1B1E2B] text-[#334155] dark:text-[#CBD5E1] focus:border-[#4F46E5] focus:ring-0"
+                >
+                  <option value="basic">Basic Cards</option>
+                  <option value="qa">Q&amp;A Format</option>
+                  <option value="cloze">Cloze Deletion</option>
+                </select>
+              )}
+            </div>
+          )}
+
+          <form onSubmit={handleSendMessage} className="flex items-end gap-2.5">
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -272,118 +508,24 @@ const FeatureWorkspace = () => {
                   handleSendMessage(e);
                 }
               }}
-              placeholder={featurePrompts[featureId || 'ask']}
-              className="w-full p-4 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-700 text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 resize-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-200 shadow-sm min-h-56 max-h-120"
-              disabled={isLoading}
+              placeholder={placeholders[activeTab]}
               rows={1}
+              disabled={isLoading}
+              className="flex-1 resize-none px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#0F1117] text-sm text-[#0F172A] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 focus:border-[#4F46E5] max-h-32"
             />
-          </div>
-
-          {/* Feature-specific controls */}
-          <div className="flex flex-wrap gap-2">
-            {featureId === 'summary' && (
-              <select
-                value={summaryType}
-                onChange={e => setSummaryType(e.target.value as 'paragraph' | 'keypoints' | 'bullets')}
-                className="px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all duration-200 shadow-sm"
-                disabled={isLoading}
-                title="Summary Type"
-              >
-                <option value="paragraph">📝 Paragraph</option>
-                <option value="keypoints">🔑 Key Points</option>
-                <option value="bullets">• Bullet List</option>
-              </select>
-            )}
-
-            {featureId === 'quiz' && (
-              <>
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={quizOptions.numberOfQuestions}
-                  onChange={e => setQuizOptions(q => ({ ...q, numberOfQuestions: Number(e.target.value) }))}
-                  className="w-20 px-3 py-3 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition-all duration-200 shadow-sm text-center"
-                  disabled={isLoading}
-                  title="Number of Questions"
-                />
-                <select
-                  value={quizOptions.difficulty}
-                  onChange={e => setQuizOptions(q => ({ ...q, difficulty: e.target.value as Difficulty }))}
-                  className="px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition-all duration-200 shadow-sm"
-                  disabled={isLoading}
-                  title="Difficulty"
-                >
-                  <option value="easy">😊 Easy</option>
-                  <option value="medium">🤔 Medium</option>
-                  <option value="hard">😰 Hard</option>
-                </select>
-                <select
-                  value={quizOptions.questionType}
-                  onChange={e => setQuizOptions(q => ({ ...q, questionType: e.target.value as 'multiple-choice' | 'true-false' | 'short-answer' | 'mixed' }))}
-                  className="px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition-all duration-200 shadow-sm"
-                  disabled={isLoading}
-                  title="Question Type"
-                >
-                  <option value="multiple-choice">🔤 Multiple Choice</option>
-                  <option value="true-false">✅ True/False</option>
-                  <option value="short-answer">📝 Short Answer</option>
-                  <option value="mixed">🎯 Mixed</option>
-                </select>
-              </>
-            )}
-
-            {featureId === 'flashcards' && (
-              <select
-                value={flashcardType}
-                onChange={e => setFlashcardType(e.target.value as 'basic' | 'qa' | 'cloze')}
-                className="px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-all duration-200 shadow-sm"
-                disabled={isLoading}
-                title="Flashcard Type"
-              >
-                <option value="basic">📚 Basic</option>
-                <option value="qa">❓ Q&A</option>
-                <option value="cloze">🔤 Cloze</option>
-              </select>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={isLoading || !input.trim()}
-            className={`px-6 py-3 bg-gradient-to-r ${getFeatureGradient(featureId || 'ask')} hover:shadow-lg text-white rounded-xl font-semibold shadow-md transition-all duration-200 transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none flex items-center space-x-2`}
-          >
-            {isLoading ? (
-              <>
-                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                <span>Sending...</span>
-              </>
-            ) : (
-              <>
-                <span>Send</span>
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                </svg>
-              </>
-            )}
-          </button>
-        </form>
-      </div>
-
-      <style>{`
-        @keyframes fade-in {
-          from { opacity: 0; transform: translateY(10px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .animate-fade-in {
-          animation: fade-in 0.3s ease-out;
-        }
-        .delay-0 { animation-delay: 0s; }
-        .delay-1 { animation-delay: 0.1s; }
-        .delay-2 { animation-delay: 0.2s; }
-        .min-h-56 { min-height: 56px; }
-        .max-h-120 { max-height: 120px; }
-      `}</style>
+            <button
+              type="submit"
+              disabled={isLoading || !input.trim()}
+              className="px-4 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 flex-shrink-0"
+            >
+              <span>Send</span>
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" />
+              </svg>
+            </button>
+          </form>
+        </div>
+      </section>
     </div>
   );
 };

@@ -1,10 +1,12 @@
-
-import {  useNavigate, useLocation } from 'react-router-dom';
 import React, { useContext } from 'react';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { AuthContext } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
+import BrandLogo from './BrandLogo';
 
 const Navbar: React.FC = () => {
   const auth = useContext(AuthContext);
+  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -13,127 +15,122 @@ const Navbar: React.FC = () => {
     navigate('/login');
   };
 
-  const handleBack = () => {
-    navigate(-1);
-  };
+  const isDashboard = location.pathname === '/dashboard';
+  const isWorkspace = location.pathname.startsWith('/workspace') || location.pathname.startsWith('/feature/');
 
-  const handleHome = () => {
-    navigate('/dashboard');
-  };
-
-  // Check if we're on a feature page or other sub-pages
-  const showBackButton = location.pathname !== '/dashboard' && location.pathname !== '/';
-  const isFeaturePage = location.pathname.startsWith('/feature/');
-
-  // Get feature name for title
-  const getPageTitle = () => {
-    if (location.pathname === '/dashboard') return 'Dashboard';
-    if (isFeaturePage) {
-      const featureId = location.pathname.split('/feature/')[1];
-      const featureTitles: Record<string, string> = {
-        ask: 'Ask AI',
-        summary: 'Generate Summary',
-        quiz: 'Quiz Generator',
+  const getPageLabel = () => {
+    if (location.pathname.startsWith('/feature/')) {
+      const id = location.pathname.split('/feature/')[1];
+      const labels: Record<string, string> = {
+        ask: 'AI Chat',
+        summary: 'Summary',
+        quiz: 'Quiz',
         flashcards: 'Flashcards',
         image: 'Image Generation',
       };
-      return featureTitles[featureId] || 'Feature';
+      return labels[id] || 'Study Workspace';
     }
-    return '';
+    if (location.pathname.startsWith('/workspace')) return 'Study Workspace';
+    return 'Library';
   };
 
+  const displayName = auth?.user?.profile?.firstName || auth?.user?.username || 'Student';
+  const initials = displayName.charAt(0).toUpperCase();
+
   return (
-    <nav className="flex items-center justify-between px-6 py-4 bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl border-b border-slate-200/40 dark:border-slate-700/40 shadow-sm sticky top-0 z-50">
-      <div className="flex items-center gap-4">
-        {/* Back Button */}
-        {showBackButton && (
-          <button
-            onClick={handleBack}
-            className="flex items-center justify-center w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 transition-all duration-200 group"
-            title="Go back"
-          >
-            <svg className="w-5 h-5 text-slate-600 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-slate-200 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-        )}
-
-        {/* Logo */}
-        <div className="flex items-center gap-3 cursor-pointer" onClick={handleHome}>
-          <div className="relative">
-            <span className="inline-block w-12 h-12 bg-gradient-to-r from-purple-600 to-blue-600 rounded-2xl flex items-center justify-center shadow-lg hover:shadow-xl transition-all duration-200 hover:scale-105">
-              <span className="text-2xl text-white">🤖</span>
-            </span>
-            {/* Active indicator */}
-            <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-white dark:border-slate-800 animate-pulse"></div>
-          </div>
-          <div className="flex flex-col">
-            <span className="text-2xl font-bold bg-gradient-to-r from-purple-600 via-blue-500 to-indigo-400 bg-clip-text text-transparent tracking-tight">
-              NotePilot
-            </span>
-            {/* Breadcrumb */}
-            {showBackButton && (
-              <div className="flex items-center text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                <span>Dashboard</span>
-                <svg className="w-3 h-3 mx-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                </svg>
-                <span className="text-slate-700 dark:text-slate-300 font-medium">{getPageTitle()}</span>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Right side */}
-      <div className="flex items-center gap-3">
-        {/* User info */}
-        {auth?.user && (
-          <div className="hidden sm:flex items-center gap-3 px-4 py-2 bg-slate-100 dark:bg-slate-700 rounded-xl">
-            <div className="w-8 h-8 bg-gradient-to-r from-indigo-500 to-purple-600 rounded-full flex items-center justify-center shadow-sm">
-              <span className="text-sm font-bold text-white">
-                {(auth.user.profile?.firstName || auth.user.username || 'U').charAt(0).toUpperCase()}
-              </span>
-            </div>
-            <div className="flex flex-col">
-              <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                {auth.user.profile?.firstName || auth.user.username || 'User'}
-              </span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">Online</span>
-            </div>
-          </div>
-        )}
-
-        {/* Navigation buttons */}
-        {auth?.user && (
-          <div className="flex items-center gap-2">
-            {/* Dashboard button (only show if not on dashboard) */}
-            {location.pathname !== '/dashboard' && (
-              <button
-                onClick={handleHome}
-                className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded-xl font-medium shadow-md hover:shadow-lg transition-all duration-200 transform hover:scale-105"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-                </svg>
-                <span className="hidden sm:inline">Dashboard</span>
-              </button>
-            )}
-
-            {/* Logout button */}
+    <header className="sticky top-0 z-50 h-16 bg-white/90 dark:bg-[#161822]/90 backdrop-blur-md border-b border-[#E5E7EB] dark:border-[#2E3347]">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
+        {/* Left: Brand + Breadcrumb */}
+        <div className="flex items-center gap-3 min-w-0">
+          {!isDashboard && (
             <button
-              onClick={handleLogout}
-              className="flex items-center gap-2 px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-xl font-medium shadow-md hover:shadow-lg transition-all duration-200 transform hover:scale-105"
+              type="button"
+              onClick={() => navigate('/dashboard')}
+              title="Back to Library"
+              className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#2E3347] bg-[#FAFAFA] dark:bg-[#1B1E2B] text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white flex items-center justify-center transition-colors flex-shrink-0"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+          )}
+
+          <Link to="/dashboard" className="no-underline flex-shrink-0">
+            <BrandLogo size="sm" />
+          </Link>
+
+          {isWorkspace && (
+            <div className="hidden sm:flex items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8] truncate">
+              <span>/</span>
+              <span className="font-medium text-[#0F172A] dark:text-[#F1F5F9] truncate">
+                {getPageLabel()}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Actions */}
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          {!isDashboard && (
+            <Link
+              to="/dashboard"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#1B1E2B] text-[#334155] dark:text-[#CBD5E1] hover:bg-[#F8FAFC] dark:hover:bg-[#222536] no-underline transition-colors"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zM14 6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2V6zM4 16a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2zM14 16a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-2z" />
+              </svg>
+              Library
+            </Link>
+          )}
+
+          {/* Theme Toggle */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle color theme"
+            title={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+            className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#1B1E2B] text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white flex items-center justify-center transition-colors"
+          >
+            {theme === 'light' ? (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            ) : (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="5" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+              </svg>
+            )}
+          </button>
+
+          {/* User Chip */}
+          {auth?.user && (
+            <div className="hidden md:flex items-center gap-2 pl-1 pr-3 py-1 rounded-full border border-[#E5E7EB] dark:border-[#2E3347] bg-[#F8FAFC] dark:bg-[#1B1E2B]">
+              <span className="w-6 h-6 rounded-full bg-[#4F46E5] dark:bg-[#818CF8] text-white dark:text-[#0F172A] text-xs font-bold flex items-center justify-center">
+                {initials}
+              </span>
+              <span className="text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9]">
+                {displayName}
+              </span>
+            </div>
+          )}
+
+          {/* Logout */}
+          {auth?.user && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#64748B] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] hover:bg-[#FEE2E2]/60 dark:hover:bg-[#7F1D1D]/30 border border-transparent hover:border-[#FECACA] dark:hover:border-[#7F1D1D] transition-colors"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v1" />
               </svg>
               <span className="hidden sm:inline">Logout</span>
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
-    </nav>
+    </header>
   );
 };
 

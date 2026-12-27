@@ -1,316 +1,411 @@
-
-import { useState, useEffect, useContext } from 'react';
+import React, { useContext, useMemo, useRef, useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { AuthContext } from '../../../context/AuthContext';
+import {
+  addDocument,
+  deleteDocumentById,
+  extractTextFromFile,
+  formatFileSize,
+  formatRelativeTime,
+  loadDocuments,
+  type StudyDocument,
+} from '../../../utils/documentStore';
 
-// Mock icons since we can't import heroicons
-const ChatIcon = () => (
-  <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-  </svg>
-);
-
-const DocumentIcon = () => (
-  <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-  </svg>
-);
-
-const QuizIcon = () => (
-  <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-  </svg>
-);
-
-const FlashcardIcon = () => (
-  <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-  </svg>
-);
-
-const ImageIcon = () => (
-  <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-  </svg>
-);
-
-const features = [
-  { 
-    id: 'ask', 
-    name: 'Ask AI', 
-    description: 'Get instant answers to your questions',
-    icon: ChatIcon, 
-    path: '/feature/ask',
-    color: 'from-blue-500 to-purple-600',
-    emoji: '🤖',
-    stats: '24/7 Available'
-  },
-  { 
-    id: 'summary', 
-    name: 'Generate Summary', 
-    description: 'Create concise summaries from any content',
-    icon: DocumentIcon, 
-    path: '/feature/summary',
-    color: 'from-green-500 to-teal-600',
-    emoji: '📄',
-    stats: 'Smart Analysis'
-  },
-  { 
-    id: 'quiz', 
-    name: 'Quiz Generator', 
-    description: 'Test your knowledge with AI-generated quizzes',
-    icon: QuizIcon, 
-    path: '/feature/quiz',
-    color: 'from-orange-500 to-red-600',
-    emoji: '🧠',
-    stats: 'Adaptive Learning'
-  },
-  { 
-    id: 'flashcards', 
-    name: 'Flashcards', 
-    description: 'Study efficiently with smart flashcards',
-    icon: FlashcardIcon, 
-    path: '/feature/flashcards',
-    color: 'from-pink-500 to-rose-600',
-    emoji: '📚',
-    stats: 'Memory Boost'
-  },
-  { 
-    id: 'image', 
-    name: 'Image Generation', 
-    description: 'Create visual content with AI',
-    icon: ImageIcon, 
-    path: '/feature/image',
-    color: 'from-purple-500 to-indigo-600',
-    emoji: '🎨',
-    stats: 'Creative AI'
-  },
-];
-
-
-const DashboardPage = () => {
-  const [greeting, setGreeting] = useState('');
-  const [currentTime, setCurrentTime] = useState('');
+const DashboardPage: React.FC = () => {
   const auth = useContext(AuthContext);
-  const user = auth?.user;
-  const firstName = user?.profile?.firstName || user?.username || 'User';
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [documents, setDocuments] = useState<StudyDocument[]>(() => loadDocuments());
+  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+
+  const firstName = auth?.user?.profile?.firstName || auth?.user?.username || 'Student';
 
   useEffect(() => {
-    const updateGreeting = () => {
-      const hour = new Date().getHours();
-      if (hour < 12) setGreeting('Good Morning');
-      else if (hour < 17) setGreeting('Good Afternoon');
-      else setGreeting('Good Evening');
-    };
-    const updateTime = () => {
-      setCurrentTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-    };
-    updateGreeting();
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
-  }, []);
+    if (searchParams.get('upload') === '1' && fileInputRef.current) {
+      fileInputRef.current.focus();
+    }
+  }, [searchParams]);
+
+  const filteredDocs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return documents;
+    return documents.filter(
+      (doc) =>
+        doc.title.toLowerCase().includes(q) ||
+        doc.fileName.toLowerCase().includes(q) ||
+        (doc.tag && doc.tag.toLowerCase().includes(q))
+    );
+  }, [documents, searchQuery]);
+
+  const handleFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const file = files[0];
+    const lower = file.name.toLowerCase();
+
+    if (!lower.endsWith('.pdf') && !lower.endsWith('.txt') && !lower.endsWith('.md')) {
+      toast.error('Please upload a PDF, TXT, or Markdown (.md) file.');
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const { text, pageCount } = await extractTextFromFile(file);
+      const baseTitle = file.name.replace(/\.(pdf|txt|md)$/i, '').replace(/[-_]+/g, ' ');
+      const newDoc: StudyDocument = {
+        id: `doc-${Date.now()}`,
+        title: baseTitle.charAt(0).toUpperCase() + baseTitle.slice(1),
+        fileName: file.name,
+        fileType: lower.endsWith('.pdf') ? 'pdf' : 'txt',
+        fileSize: formatFileSize(file.size),
+        pageCount,
+        content: text,
+        updatedAt: new Date().toISOString(),
+        tag: lower.endsWith('.pdf') ? 'PDF' : 'Notes',
+      };
+      const updated = addDocument(newDoc);
+      setDocuments(updated);
+      toast.success(`"${newDoc.title}" added to your library!`);
+    } catch (err) {
+      console.error(err);
+      toast.error('Could not process that file. Please try again.');
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    handleFiles(e.dataTransfer.files);
+  };
+
+  const handleDelete = (e: React.MouseEvent, id: string, title: string) => {
+    e.stopPropagation();
+    const updated = deleteDocumentById(id);
+    setDocuments(updated);
+    toast.success(`Deleted "${title}"`);
+  };
+
+  const openWorkspace = (docId: string, tab: 'summary' | 'flashcards' | 'quiz' | 'ask' = 'summary') => {
+    navigate(`/workspace/${docId}?tab=${tab}`);
+  };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-100 dark:from-slate-900 dark:via-slate-800 dark:to-slate-900">
-      {/* Subtle background elements */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/4 left-1/4 w-72 h-72 bg-purple-500/5 rounded-full blur-3xl"></div>
-        <div className="absolute top-3/4 right-1/4 w-96 h-96 bg-blue-500/5 rounded-full blur-3xl"></div>
-        <div className="absolute top-1/2 left-3/4 w-80 h-80 bg-indigo-500/5 rounded-full blur-3xl"></div>
-      </div>
+    <div className="min-h-[calc(100vh-4rem)] bg-[#FAFAFA] dark:bg-[#0F1117]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#4F46E5] dark:text-[#818CF8] mb-1">
+              Study Library
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A] dark:text-white">
+              Welcome back, {firstName}
+            </h1>
+            <p className="text-sm text-[#64748B] dark:text-[#94A3B8] mt-1">
+              Upload a PDF or open any note to generate summaries, flashcards, and quizzes.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isUploading}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-60"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            {isUploading ? 'Processing...' : 'Upload PDF'}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,.txt,.md"
+            onChange={(e) => handleFiles(e.target.files)}
+            className="hidden"
+          />
+        </div>
 
-      <div className="relative z-10 p-8">
-        {/* Header Section */}
-        <div className="mb-12 animate-fade-in-up">
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center space-x-4">
-              <div className="relative">
-                <div className="w-16 h-16 bg-gradient-to-r from-purple-600 to-blue-600 rounded-2xl flex items-center justify-center shadow-lg shadow-purple-500/25 animate-pulse">
-                  <span className="text-2xl text-white">🤖</span>
-                </div>
-                <div className="absolute -top-1 -right-1 w-6 h-6 bg-green-500 rounded-full border-2 border-white animate-bounce delay-1000">
-                  <div className="w-full h-full bg-green-400 rounded-full animate-ping"></div>
-                </div>
-              </div>
-              <div>
-                <h1 className="text-4xl font-bold text-gray-800 dark:text-gray-200 mb-2">
-                  {greeting}, {firstName}! 👋
-                </h1>
-                <p className="text-gray-600 dark:text-gray-400 text-lg">Welcome back to NotePilot</p>
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-3xl font-bold text-gray-800 dark:text-gray-200 mb-1">{currentTime}</div>
-              <div className="text-gray-600 dark:text-gray-400">Let's learn something new today</div>
-            </div>
+        {/* Drag-and-drop Upload Zone */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+          onClick={() => fileInputRef.current?.click()}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click();
+          }}
+          className={`group rounded-2xl border-2 border-dashed p-8 text-center cursor-pointer transition-all ${
+            isDragging
+              ? 'border-[#4F46E5] bg-[#EEF2FF]/70 dark:bg-[#312E81]/30'
+              : 'border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] hover:border-[#4F46E5]/60 dark:hover:border-[#818CF8]/60 hover:bg-[#F8FAFC] dark:hover:bg-[#1B1E2B]'
+          }`}
+        >
+          <div className="w-11 h-11 mx-auto mb-3 rounded-xl bg-[#EEF2FF] dark:bg-[#312E81]/70 text-[#4F46E5] dark:text-[#A5B4FC] flex items-center justify-center group-hover:scale-105 transition-transform">
+            {isUploading ? (
+              <span className="w-5 h-5 border-2 border-[#4F46E5]/30 border-t-[#4F46E5] rounded-full animate-spin" />
+            ) : (
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
+            )}
+          </div>
+          <p className="text-sm font-semibold text-[#0F172A] dark:text-white">
+            {isUploading ? 'Extracting text from document...' : 'Drop your PDF or notes here, or click to browse'}
+          </p>
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+            Supports PDF, TXT, and Markdown files • Opens directly in the AI Study Workspace
+          </p>
+        </div>
+
+        {/* Search + View Toggle Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <svg
+              className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              viewBox="0 0 24 24"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search documents by title, file name, or subject..."
+              className="w-full pl-10 pr-4 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] text-sm text-[#0F172A] dark:text-white placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/20 focus:border-[#4F46E5]"
+            />
           </div>
 
-          {/* Stats Bar */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-            <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl rounded-2xl p-4 border border-gray-200 dark:border-slate-700 shadow-sm animate-fade-in-up delay-300">
-              <div className="flex items-center space-x-3">
-                <div className="p-2 bg-blue-100 dark:bg-blue-900/30 rounded-xl">
-                  <span className="text-xl">⚡</span>
-                </div>
-                <div>
-                  <div className="text-2xl font-bold text-gray-800 dark:text-gray-200">Fast</div>
-                  <div className="text-gray-600 dark:text-gray-400 text-sm">AI Responses</div>
-                </div>
-              </div>
-            </div>
-            <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl rounded-2xl p-4 border border-gray-200 dark:border-slate-700 shadow-sm animate-fade-in-up delay-500">
-              <div className="flex items-center space-x-3">
-                <div className="p-2 bg-green-100 dark:bg-green-900/30 rounded-xl">
-                  <span className="text-xl">🎯</span>
-                </div>
-                <div>
-                  <div className="text-2xl font-bold text-gray-800 dark:text-gray-200">Smart</div>
-                  <div className="text-gray-600 dark:text-gray-400 text-sm">Learning</div>
-                </div>
-              </div>
-            </div>
-            <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl rounded-2xl p-4 border border-gray-200 dark:border-slate-700 shadow-sm animate-fade-in-up delay-700">
-              <div className="flex items-center space-x-3">
-                <div className="p-2 bg-purple-100 dark:bg-purple-900/30 rounded-xl">
-                  <span className="text-xl">🚀</span>
-                </div>
-                <div>
-                  <div className="text-2xl font-bold text-gray-800 dark:text-gray-200">Boost</div>
-                  <div className="text-gray-600 dark:text-gray-400 text-sm">Productivity</div>
-                </div>
-              </div>
-            </div>
-            <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl rounded-2xl p-4 border border-gray-200 dark:border-slate-700 shadow-sm animate-fade-in-up delay-900">
-              <div className="flex items-center space-x-3">
-                <div className="p-2 bg-pink-100 dark:bg-pink-900/30 rounded-xl">
-                  <span className="text-xl">✨</span>
-                </div>
-                <div>
-                  <div className="text-2xl font-bold text-gray-800 dark:text-gray-200">Magic</div>
-                  <div className="text-gray-600 dark:text-gray-400 text-sm">AI Tools</div>
-                </div>
-              </div>
+          <div className="flex items-center justify-between sm:justify-end gap-3">
+            <span className="text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">
+              {filteredDocs.length} {filteredDocs.length === 1 ? 'document' : 'documents'}
+            </span>
+            <div className="inline-flex p-1 rounded-lg border border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822]">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                aria-label="Grid view"
+                className={`p-1.5 rounded-md transition-colors ${
+                  viewMode === 'grid'
+                    ? 'bg-[#EEF2FF] dark:bg-[#312E81] text-[#4F46E5] dark:text-[#C7D2FE]'
+                    : 'text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
+                }`}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <rect x="3" y="3" width="7" height="7" rx="1" />
+                  <rect x="14" y="3" width="7" height="7" rx="1" />
+                  <rect x="3" y="14" width="7" height="7" rx="1" />
+                  <rect x="14" y="14" width="7" height="7" rx="1" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                aria-label="List view"
+                className={`p-1.5 rounded-md transition-colors ${
+                  viewMode === 'list'
+                    ? 'bg-[#EEF2FF] dark:bg-[#312E81] text-[#4F46E5] dark:text-[#C7D2FE]'
+                    : 'text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
+                }`}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              </button>
             </div>
           </div>
         </div>
 
-        {/* Features Grid */}
-        <div className="mb-8 animate-fade-in-up delay-1000">
-          <h2 className="text-2xl font-bold text-gray-800 dark:text-gray-200 mb-6 flex items-center space-x-3">
-            <span>🛠️</span>
-            <span>AI-Powered Tools</span>
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {features.map((feature, index) => (
-              <a
-                key={feature.id}
-                href={feature.path}
-                className={`group relative block p-8 bg-white/90 dark:bg-slate-800/90 backdrop-blur-xl rounded-3xl border border-gray-200 dark:border-slate-700 shadow-lg hover:shadow-xl hover:bg-white dark:hover:bg-slate-800 transition-all duration-500 transform hover:scale-105 animate-fade-in-up`}
-                style={{ animationDelay: `${1200 + index * 200}ms` }}
+        {/* Documents Grid / List */}
+        {filteredDocs.length === 0 ? (
+          <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] p-12 text-center">
+            <p className="text-sm font-semibold text-[#0F172A] dark:text-white">No matching documents</p>
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+              {searchQuery ? 'Try a different search term or clear your filter.' : 'Upload your first PDF above to get started.'}
+            </p>
+          </div>
+        ) : viewMode === 'grid' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filteredDocs.map((doc) => (
+              <div
+                key={doc.id}
+                onClick={() => openWorkspace(doc.id, 'summary')}
+                className="group flex flex-col justify-between p-5 rounded-2xl border border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] hover:border-[#4F46E5]/60 dark:hover:border-[#818CF8]/60 hover:shadow-sm transition-all cursor-pointer np-fade-in"
               >
-                {/* Gradient overlay */}
-                <div className={`absolute inset-0 bg-gradient-to-br ${feature.color} opacity-0 group-hover:opacity-5 transition-opacity duration-300 rounded-3xl`}></div>
-                {/* Content */}
-                <div className="relative z-10">
-                  {/* Icon and emoji */}
-                  <div className="flex items-center justify-between mb-6">
-                    <div className={`p-4 bg-gradient-to-r ${feature.color} rounded-2xl shadow-lg group-hover:shadow-xl transition-all duration-300 transform group-hover:rotate-6`}>
-                      <feature.icon />
+                <div>
+                  <div className="flex items-start justify-between gap-2 mb-4">
+                    <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] dark:bg-[#312E81]/70 text-[#4F46E5] dark:text-[#A5B4FC] flex items-center justify-center flex-shrink-0">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                        <polyline points="14 2 14 8 20 8" />
+                      </svg>
                     </div>
-                    <div className="text-3xl group-hover:scale-110 transition-transform duration-300">
-                      {feature.emoji}
+                    <div className="flex items-center gap-1.5">
+                      {doc.tag && (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#F1F5F9] dark:bg-[#222536] text-[#475569] dark:text-[#CBD5E1]">
+                          {doc.tag}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => handleDelete(e, doc.id, doc.title)}
+                        aria-label={`Delete ${doc.title}`}
+                        title="Delete document"
+                        className="p-1.5 rounded-lg text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] hover:bg-[#FEE2E2]/60 dark:hover:bg-[#7F1D1D]/30 transition-colors"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0 1 16.138 21H7.862a2 2 0 0 1-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M8 7V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3" />
+                        </svg>
+                      </button>
                     </div>
                   </div>
-                  {/* Title and description */}
-                  <div className="mb-4">
-                    <h3 className="text-xl font-bold text-gray-800 dark:text-gray-200 mb-2 group-hover:bg-gradient-to-r group-hover:bg-clip-text group-hover:text-transparent group-hover:from-purple-600 group-hover:to-blue-600 transition-all duration-300">
-                      {feature.name}
-                    </h3>
-                    <p className="text-gray-600 dark:text-gray-400 text-sm leading-relaxed group-hover:text-gray-700 dark:group-hover:text-gray-300 transition-colors duration-300">
-                      {feature.description}
-                    </p>
-                  </div>
-                  {/* Stats */}
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-2 text-xs text-gray-500 dark:text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors duration-300">
-                      <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                      <span>{feature.stats}</span>
-                    </div>
-                    <svg className="w-5 h-5 text-gray-400 group-hover:text-purple-600 group-hover:translate-x-1 transition-all duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
-                    </svg>
+
+                  <h3 className="text-base font-semibold text-[#0F172A] dark:text-white group-hover:text-[#4F46E5] dark:group-hover:text-[#818CF8] transition-colors line-clamp-2">
+                    {doc.title}
+                  </h3>
+                  <p className="text-xs font-mono text-[#64748B] dark:text-[#94A3B8] mt-1 truncate">
+                    {doc.fileName}
+                  </p>
+                  <div className="flex items-center gap-3 mt-3 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                    <span>{doc.pageCount} pages</span>
+                    <span>•</span>
+                    <span>{doc.fileSize}</span>
+                    <span>•</span>
+                    <span>{formatRelativeTime(doc.updatedAt)}</span>
                   </div>
                 </div>
-                {/* Hover effect border */}
-                <div className="absolute inset-0 rounded-3xl border-2 border-transparent group-hover:border-purple-500/20 transition-colors duration-300"></div>
-              </a>
+
+                {/* Quick Action Pills */}
+                <div className="flex flex-wrap gap-1.5 mt-5 pt-4 border-t border-[#F1F5F9] dark:border-[#222536]">
+                  {(
+                    [
+                      { key: 'summary', label: 'Summary' },
+                      { key: 'flashcards', label: 'Flashcards' },
+                      { key: 'quiz', label: 'Quiz' },
+                      { key: 'ask', label: 'Chat' },
+                    ] as const
+                  ).map((pill) => (
+                    <button
+                      key={pill.key}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openWorkspace(doc.id, pill.key);
+                      }}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[#F8FAFC] dark:bg-[#1B1E2B] border border-[#E5E7EB] dark:border-[#2E3347] text-[#334155] dark:text-[#CBD5E1] hover:bg-[#EEF2FF] dark:hover:bg-[#312E81] hover:border-[#C7D2FE] dark:hover:border-[#4F46E5] hover:text-[#4F46E5] dark:hover:text-[#E0E7FF] transition-colors"
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
-        </div>
+        ) : (
+          <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] divide-y divide-[#E5E7EB] dark:divide-[#2E3347] overflow-hidden">
+            {filteredDocs.map((doc) => (
+              <div
+                key={doc.id}
+                onClick={() => openWorkspace(doc.id, 'summary')}
+                className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 hover:bg-[#F8FAFC] dark:hover:bg-[#1B1E2B] cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-[#EEF2FF] dark:bg-[#312E81]/70 text-[#4F46E5] dark:text-[#A5B4FC] flex items-center justify-center flex-shrink-0">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                    </svg>
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-[#0F172A] dark:text-white truncate">
+                      {doc.title}
+                    </h3>
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate">
+                      {doc.fileName} • {doc.pageCount} pages • {doc.fileSize} • {formatRelativeTime(doc.updatedAt)}
+                    </p>
+                  </div>
+                </div>
 
-        {/* Quick Actions */}
-        <div className="animate-fade-in-up delay-2000">
-          <h2 className="text-2xl font-bold text-gray-800 dark:text-gray-200 mb-6 flex items-center space-x-3">
-            <span>⚡</span>
-            <span>Quick Actions</span>
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-white/90 dark:bg-slate-800/90 backdrop-blur-xl rounded-2xl p-6 border border-gray-200 dark:border-slate-700 shadow-lg hover:shadow-xl hover:bg-white dark:hover:bg-slate-800 transition-all duration-300 cursor-pointer group">
-              <div className="flex items-center space-x-4">
-                <div className="p-3 bg-blue-100 dark:bg-blue-900/30 rounded-xl group-hover:bg-blue-200 dark:group-hover:bg-blue-900/50 transition-colors duration-300">
-                  <span className="text-2xl">💡</span>
+                <div className="flex items-center flex-wrap gap-1.5 flex-shrink-0">
+                  {(
+                    [
+                      { key: 'summary', label: 'Summary' },
+                      { key: 'flashcards', label: 'Flashcards' },
+                      { key: 'quiz', label: 'Quiz' },
+                      { key: 'ask', label: 'Chat' },
+                    ] as const
+                  ).map((pill) => (
+                    <button
+                      key={pill.key}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openWorkspace(doc.id, pill.key);
+                      }}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[#FAFAFA] dark:bg-[#0F1117] border border-[#E5E7EB] dark:border-[#2E3347] text-[#334155] dark:text-[#CBD5E1] hover:bg-[#EEF2FF] dark:hover:bg-[#312E81] hover:text-[#4F46E5] dark:hover:text-[#E0E7FF] transition-colors"
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={(e) => handleDelete(e, doc.id, doc.title)}
+                    aria-label={`Delete ${doc.title}`}
+                    title="Delete document"
+                    className="p-1.5 rounded-lg text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#F87171] hover:bg-[#FEE2E2]/60 dark:hover:bg-[#7F1D1D]/30 transition-colors ml-1"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0 1 16.138 21H7.862a2 2 0 0 1-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M8 7V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3" />
+                    </svg>
+                  </button>
                 </div>
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-1">Need Help?</h3>
-                  <p className="text-gray-600 dark:text-gray-400 text-sm">Ask AI anything you want to learn</p>
-                </div>
-                <svg className="w-5 h-5 text-gray-400 group-hover:text-blue-600 group-hover:translate-x-1 transition-all duration-300 ml-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
-                </svg>
               </div>
-            </div>
-            <div className="bg-white/90 dark:bg-slate-800/90 backdrop-blur-xl rounded-2xl p-6 border border-gray-200 dark:border-slate-700 shadow-lg hover:shadow-xl hover:bg-white dark:hover:bg-slate-800 transition-all duration-300 cursor-pointer group">
-              <div className="flex items-center space-x-4">
-                <div className="p-3 bg-purple-100 dark:bg-purple-900/30 rounded-xl group-hover:bg-purple-200 dark:group-hover:bg-purple-900/50 transition-colors duration-300">
-                  <span className="text-2xl">🎓</span>
-                </div>
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-1">Start Learning</h3>
-                  <p className="text-gray-600 dark:text-gray-400 text-sm">Generate your first quiz or summary</p>
-                </div>
-                <svg className="w-5 h-5 text-gray-400 group-hover:text-purple-600 group-hover:translate-x-1 transition-all duration-300 ml-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
-                </svg>
-              </div>
-            </div>
+            ))}
           </div>
-        </div>
+        )}
+
+        {/* Standalone AI Tools Row */}
+        <section className="pt-4 border-t border-[#E5E7EB] dark:border-[#2E3347]">
+          <h2 className="text-sm font-semibold text-[#0F172A] dark:text-white mb-3">
+            Quick AI Tools
+          </h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {[
+              { id: 'ask', label: 'Ask AI', sub: 'Free-form Q&A' },
+              { id: 'summary', label: 'Summary', sub: 'Condense notes' },
+              { id: 'flashcards', label: 'Flashcards', sub: 'Active recall' },
+              { id: 'quiz', label: 'Quiz Generator', sub: 'Test yourself' },
+              { id: 'image', label: 'Image Gen', sub: 'Visual diagrams' },
+            ].map((tool) => (
+              <button
+                key={tool.id}
+                type="button"
+                onClick={() => navigate(`/feature/${tool.id}`)}
+                className="text-left p-3.5 rounded-xl border border-[#E5E7EB] dark:border-[#2E3347] bg-white dark:bg-[#161822] hover:border-[#4F46E5]/60 dark:hover:border-[#818CF8]/60 transition-colors"
+              >
+                <div className="text-sm font-semibold text-[#0F172A] dark:text-white">{tool.label}</div>
+                <div className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">{tool.sub}</div>
+              </button>
+            ))}
+          </div>
+        </section>
       </div>
-
-      <style>{`
-        @keyframes fade-in-up {
-          from {
-            opacity: 0;
-            transform: translateY(30px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        .animate-fade-in-up {
-          animation: fade-in-up 0.8s ease-out forwards;
-        }
-
-        .delay-300 { animation-delay: 300ms; }
-        .delay-500 { animation-delay: 500ms; }
-        .delay-700 { animation-delay: 700ms; }
-        .delay-900 { animation-delay: 900ms; }
-        .delay-1000 { animation-delay: 1000ms; }
-        .delay-1200 { animation-delay: 1200ms; }
-        .delay-2000 { animation-delay: 2000ms; }
-      `}</style>
     </div>
   );
 };
